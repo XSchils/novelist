@@ -41,8 +41,7 @@ impl Composition {
         unsafe { layouts.get(doc, self.at.para).0.SetUnderline(true, range) }
             .expect("DirectWrite underline");
         let at = |u: usize| Pos::new(self.at.para, self.at.offset + to_byte(text, u as u32));
-        let target = attrs.iter().position(|a| TARGET.contains(a));
-        match target {
+        match attrs.iter().position(|a| TARGET.contains(a)) {
             Some(s) => {
                 let n = attrs[s..].iter().take_while(|a| TARGET.contains(a)).count();
                 Selection { anchor: at(s), caret: Caret::at(at(s + n)) }

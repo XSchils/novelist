@@ -86,10 +86,7 @@ impl App {
 
     /// Space above paragraph `i`'s text inside its block: the title's, for paragraph 0.
     fn head(&self, i: usize) -> f32 {
-        match &self.heading {
-            Some((_, h)) if i == 0 => *h,
-            _ => 0.0,
-        }
+        self.heading.as_ref().filter(|_| i == 0).map_or(0.0, |h| h.1)
     }
 
     /// Paragraph `i`'s height with the title, without the gap below.
@@ -135,12 +132,9 @@ impl App {
                 SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
             );
         }
-        let step = if lines == u32::MAX {
-            // WHEEL_PAGESCROLL: one screen per notch.
-            self.view().1 - 2.0 * MARGIN
-        } else {
-            lines as f32 * LINE
-        };
+        // WHEEL_PAGESCROLL (u32::MAX): one screen per notch.
+        let step =
+            if lines == u32::MAX { self.view().1 - 2.0 * MARGIN } else { lines as f32 * LINE };
         let idle = self.pending == 0.0;
         self.pending -= notches * step;
         if idle {
@@ -158,9 +152,7 @@ impl App {
         let moved = self.scroll_by(step);
         self.pending = if moved == step { self.pending - step } else { 0.0 };
         if self.pending == 0.0 {
-            unsafe {
-                let _ = KillTimer(Some(self.hwnd), SCROLL_TIMER);
-            }
+            unsafe { _ = KillTimer(Some(self.hwnd), SCROLL_TIMER) };
         }
         self.invalidate();
     }
@@ -314,12 +306,11 @@ impl App {
 
     /// Delete or Backspace: removes the selection, or else up to where `mv` goes.
     fn erase(&mut self, mv: Move) {
-        let mut group = None;
-        if self.sel.range().0 == self.sel.range().1 {
+        let caret = self.sel.range().0 == self.sel.range().1;
+        if caret {
             self.sel.apply(mv, true, &self.doc, &mut self.layouts);
-            group = Some(Group::Deleting);
         }
-        self.edit("", group);
+        self.edit("", caret.then_some(Group::Deleting));
     }
 
     /// The style Ctrl+B/I set for the caret, if it hasn't moved since.
@@ -555,9 +546,7 @@ impl App {
     fn autoscroll(&mut self) {
         let v = self.edge();
         if self.drag.is_none() || v == 0.0 {
-            unsafe {
-                let _ = KillTimer(Some(self.hwnd), DRAG_TIMER);
-            }
+            unsafe { _ = KillTimer(Some(self.hwnd), DRAG_TIMER) };
             return;
         }
         self.scroll_by(v);
@@ -575,9 +564,7 @@ impl App {
     }
 
     fn invalidate(&self) {
-        unsafe {
-            let _ = InvalidateRect(Some(self.hwnd), None, false);
-        }
+        unsafe { _ = InvalidateRect(Some(self.hwnd), None, false) };
     }
 
     fn paint(&mut self) -> Result<()> {
