@@ -131,8 +131,16 @@ needs a reason tied to goal 1.
 - Library: `%APPDATA%\Novelist\library\<Book>\NNN Title.md`. The old
   `%APPDATA%\Novelist\novelist.db` is left alone and ignored.
 - Markdown subset: paragraphs are separated by a blank line, with
-  `*italic*`, `**bold**` and `* * *` for scene breaks. Literal asterisks
-  are escaped. The `NNN` prefix sets the order.
+  `*italic*`, `**bold**` and `* * *` for scene breaks. Literal `*` and
+  `\` are escaped with a backslash. The `NNN` prefix sets the order.
+  Markers are written at each style change (`**` where bold flips, `*`
+  where italic does), so they can stack as `***` and need no nesting;
+  reading toggles on each unescaped run of asterisks. That round-trips
+  every style exactly, at the cost of strict CommonMark flanking rules.
+  Markdown has no empty paragraph, so empty ones aren't written. Reading
+  follows Markdown for hand edits: lines of one paragraph join with a
+  space, CRLF and a BOM are fine, and any line of three or more `*` is a
+  scene break.
 - Plain files rather than SQLite: chapters stay readable in any editor,
   and backups are just copies. It also saves about 1 MB of exe.
 - Saves are atomic (temp file, then rename) and run on a background

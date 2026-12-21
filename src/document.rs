@@ -73,14 +73,12 @@ impl Paragraph {
     /// The style typing at `offset` takes: that of the text before it, or
     /// after it at the paragraph's start.
     pub fn style_at(&self, offset: usize) -> Style {
-        let mut end = 0;
-        self.runs
-            .iter()
-            .find(|r| {
-                end += r.len;
-                end >= offset
-            })
-            .map_or(Style::default(), |r| r.style)
+        self.spans().find(|(r, _)| r.end >= offset).map_or(Style::default(), |(_, s)| s)
+    }
+
+    /// Each run's byte range in the text, with its style.
+    pub fn spans(&self) -> impl Iterator<Item = (Range<usize>, Style)> + '_ {
+        spans(&self.runs)
     }
 
     /// Appends styled text; how a loader builds a paragraph.
@@ -122,13 +120,7 @@ impl Paragraph {
     }
 
     fn all_have(&self, range: Range<usize>, f: Format) -> bool {
-        let mut end = 0;
-        self.runs.iter().all(|r| {
-            let start = end;
-            end += r.len;
-            let mut style = r.style;
-            end <= range.start || start >= range.end || *f.of(&mut style)
-        })
+        self.spans().all(|(r, mut s)| r.end <= range.start || r.start >= range.end || *f.of(&mut s))
     }
 
     fn set_format(&mut self, range: Range<usize>, f: Format, on: bool) {
@@ -143,21 +135,22 @@ impl Paragraph {
 
 /// Splits `runs` at byte `at`, leaving the head in `runs` and returning the tail.
 fn split_runs(runs: &mut Vec<Run>, at: usize) -> Vec<Run> {
-    let mut start = 0;
-    for i in 0..runs.len() {
-        let end = start + runs[i].len;
-        if at < end {
-            let mut tail = runs.split_off(i);
-            let head = at - start;
-            if head > 0 {
-                runs.push(Run { len: head, style: tail[0].style });
-                tail[0].len -= head;
-            }
-            return tail;
-        }
-        start = end;
+    let Some((i, (r, _))) = spans(runs).enumerate().find(|(_, (r, _))| at < r.end) else {
+        return Vec::new();
+    };
+    let mut tail = runs.split_off(i);
+    if at > r.start {
+        runs.push(Run { len: at - r.start, style: tail[0].style });
+        tail[0].len -= at - r.start;
     }
-    Vec::new()
+    tail
+}
+
+fn spans(runs: &[Run]) -> impl Iterator<Item = (Range<usize>, Style)> + '_ {
+    runs.iter().scan(0, |end, r| {
+        *end += r.len;
+        Some((*end - r.len..*end, r.style))
+    })
 }
 
 fn normalize(runs: &mut Vec<Run>) {

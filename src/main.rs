@@ -4,7 +4,8 @@ use std::cell::RefCell;
 use std::time::Instant;
 
 use novelist::caret::{Caret, Move, Selection, Unit, around, highlight};
-use novelist::document::{Document, Format, Paragraph, Pos, Style, clean_paste};
+use novelist::chapter;
+use novelist::document::{Document, Format, Pos, Style, clean_paste};
 use novelist::history::{Group, History};
 use novelist::ime::Composition;
 use novelist::layout::{FONT_SIZE, LINE, Layouts};
@@ -706,23 +707,13 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
     APP.with(|a| a.try_borrow_mut().ok()?.as_mut().map(f))
 }
 
-// ponytail: plain-text loader (paragraphs split by blank lines) to try the renderer; #16 replaces it.
-/// The chapter and its title, the file name without its `NNN ` order prefix.
+/// The chapter named on the command line and its title.
 fn load() -> (String, Document) {
     let path = std::env::args_os().nth(1).map(std::path::PathBuf::from);
-    let title = path
-        .as_ref()
-        .and_then(|p| p.file_stem())
-        .map(|s| s.to_string_lossy())
-        .map_or("Untitled".into(), |s| {
-            s.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start().to_owned()
-        });
-    let text = path
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .unwrap_or_default()
-        .replace("\r\n", "\n");
-    let doc = Document::from_paragraphs(text.split("\n\n").map(Paragraph::new).collect());
-    (title, doc)
+    let name = path.as_ref().and_then(|p| p.file_name()).map(|s| s.to_string_lossy());
+    let title = name.as_deref().and_then(chapter::parse_file_name).map_or("Untitled", |(_, t)| t);
+    let text = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    (title.to_owned(), chapter::from_markdown(&text))
 }
 
 /// Covers the whole monitor the window is on, taskbar included.

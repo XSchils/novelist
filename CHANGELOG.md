@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Chapters open from `NNN Title.md` Markdown files, with `*italic*`, `**bold**` and `* * *` scene breaks; the title comes from the file name (#16).
 - Ctrl+Shift+D puts a scene break (`* * *`, centred) at the caret, splitting the paragraph there (#15).
 - Ctrl+B and Ctrl+I toggle bold and italic on the selection, or at the caret for what you type next (#15).
 - Typing with an IME (Japanese, Chinese and others): the text being composed shows underlined in place at the caret, the candidate list opens just below it, and the chosen text is typed in and undoes like normal typing (#14).
