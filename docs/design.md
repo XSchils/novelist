@@ -56,7 +56,10 @@ over, and its data was discarded.
   keeping the text before it as a paragraph only if there is some, so
   the caret always lands in a paragraph after the break. There is no toolbar.
 - Autosave and daily backups run silently.
-- "Copy chapter" puts CF_HTML and plain text on the clipboard together.
+- Ctrl+Shift+C copies the whole chapter (not its title, which Inkstone
+  takes in its own field) as CF_HTML and plain text together. The HTML is
+  one `<p>` per paragraph with `<b>`/`<i>` around each styled run, a scene
+  break as the text `* * *`, and no empty paragraphs, as in Markdown.
 
 ## Out of scope, on purpose
 

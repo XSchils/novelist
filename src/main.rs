@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use novelist::caret::{Caret, Move, Selection, Unit, around, highlight};
 use novelist::chapter;
-use novelist::document::{Document, Format, Pos, Style, clean_paste};
+use novelist::document::{Document, Format, Pos, Style, cf_html, clean_paste};
 use novelist::history::{Group, History};
 use novelist::ime::Composition;
 use novelist::layout::{FONT_SIZE, LINE, Layouts};
@@ -351,6 +351,7 @@ impl App {
             (VK_DELETE, _) => self.erase(if ctrl { Move::WordRight } else { Move::Right }),
             (VK_Z, true) => self.undo(shift),
             (VK_Y, true) => self.undo(true),
+            (VK_C, true) if shift => _ = self.copy_chapter(),
             (VK_C, true) => _ = self.copy(),
             (VK_X, true) => {
                 if self.copy() {
@@ -569,36 +570,18 @@ impl App {
     /// none or the clipboard is busy, so Ctrl+X then deletes nothing.
     fn copy(&self) -> bool {
         let (s, e) = self.sel.range();
-        if s == e {
-            return false;
-        }
-        let text: Vec<u16> =
-            self.doc.text(s, e).replace('\n', "\r\n").encode_utf16().chain([0]).collect();
-        unsafe {
-            if OpenClipboard(Some(self.hwnd)).is_err() {
-                return false;
-            }
-            let put = || -> Result<()> {
-                EmptyClipboard()?;
-                let mem = GlobalAlloc(GMEM_MOVEABLE, text.len() * 2)?;
-                let p = GlobalLock(mem) as *mut u16;
-                if !p.is_null() {
-                    std::ptr::copy_nonoverlapping(text.as_ptr(), p, text.len());
-                    let _ = GlobalUnlock(mem);
-                }
-                // The clipboard owns the memory only once this succeeds.
-                match SetClipboardData(CF_UNICODETEXT, Some(HANDLE(mem.0))) {
-                    Ok(_) if !p.is_null() => Ok(()),
-                    r => {
-                        let _ = GlobalFree(Some(mem));
-                        r.map(|_| ())
-                    }
-                }
-            };
-            let ok = put().is_ok();
-            let _ = CloseClipboard();
-            ok
-        }
+        s != e && put_clipboard(self.hwnd, &[(CF_UNICODETEXT, utf16(&self.doc.text(s, e)))])
+    }
+
+    /// Ctrl+Shift+C: the whole chapter as CF_HTML (for Inkstone, keeping bold
+    /// and italic) and as plain text for anything else.
+    fn copy_chapter(&self) -> bool {
+        let last = self.doc.paragraphs().len() - 1;
+        let end = Pos::new(last, self.doc.paragraphs()[last].text().len());
+        let text = utf16(&self.doc.text(Pos::default(), end));
+        let html = cf_html(&self.doc.html()).into_bytes().into_iter().chain([0]).collect();
+        let cf_html = unsafe { RegisterClipboardFormatW(w!("HTML Format")) };
+        put_clipboard(self.hwnd, &[(cf_html, html), (CF_UNICODETEXT, text)])
     }
 
     /// Ctrl+Z, or with `redo` Ctrl+Y and Ctrl+Shift+Z.
@@ -923,6 +906,40 @@ fn finish(hwnd: HWND) {
             let _ = ImmReleaseContext(hwnd, himc);
         }
         with_app(App::end_composition);
+    }
+}
+
+/// Text as null-terminated UTF-16 bytes with CRLF line breaks, for CF_UNICODETEXT.
+fn utf16(s: &str) -> Vec<u8> {
+    s.replace('\n', "\r\n").encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect()
+}
+
+/// Replaces the clipboard's contents with `data`, one entry per format.
+/// False when the clipboard is busy or any format failed.
+fn put_clipboard(hwnd: HWND, data: &[(u32, Vec<u8>)]) -> bool {
+    unsafe {
+        if OpenClipboard(Some(hwnd)).is_err() {
+            return false;
+        }
+        let put = |format: u32, bytes: &[u8]| -> Result<()> {
+            let mem = GlobalAlloc(GMEM_MOVEABLE, bytes.len())?;
+            let p = GlobalLock(mem) as *mut u8;
+            if !p.is_null() {
+                std::ptr::copy_nonoverlapping(bytes.as_ptr(), p, bytes.len());
+                let _ = GlobalUnlock(mem);
+            }
+            // The clipboard owns the memory only once this succeeds.
+            match SetClipboardData(format, Some(HANDLE(mem.0))) {
+                Ok(_) if !p.is_null() => Ok(()),
+                r => {
+                    let _ = GlobalFree(Some(mem));
+                    r.map(|_| ())
+                }
+            }
+        };
+        let ok = EmptyClipboard().is_ok() && data.iter().all(|(f, b)| put(*f, b).is_ok());
+        let _ = CloseClipboard();
+        ok
     }
 }
 
