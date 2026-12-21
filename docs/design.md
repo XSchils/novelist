@@ -92,6 +92,7 @@ update them.
   `src/lib.rs`, and `main.rs` stays thin.
 - Every change goes through a PR that passes CI: fmt, clippy
   `-D warnings`, tests, release build, `cargo deny`, and the budgets.
+  CI also runs weekly so new RustSec advisories surface on an idle repo.
   Releases are cut by `release.yml` from a `v*` tag.
 - Every user-facing change gets a CHANGELOG.md entry
   ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/)) in the same
