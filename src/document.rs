@@ -224,6 +224,13 @@ impl Document {
         assert!(ok, "invalid position {pos:?}");
     }
 
+    /// Replaces paragraphs `range` with `paras` and returns the old ones.
+    /// Keeps at least one paragraph, so `paras` can't be empty.
+    pub fn splice(&mut self, range: Range<usize>, paras: Vec<Paragraph>) -> Vec<Paragraph> {
+        assert!(!paras.is_empty(), "splice would leave no paragraph");
+        self.paras.splice(range, paras).collect()
+    }
+
     /// Inserts `text`, splitting paragraphs at each `\n`. Returns the position after it.
     pub fn insert(&mut self, at: Pos, text: &str, style: Style) -> Pos {
         self.check(at);

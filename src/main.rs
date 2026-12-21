@@ -1,9 +1,11 @@
 #![windows_subsystem = "windows"]
 
 use std::cell::RefCell;
+use std::time::Instant;
 
 use novelist::caret::{Caret, Move, Selection, Unit, around, highlight};
 use novelist::document::{Document, Paragraph, Pos};
+use novelist::history::{Group, History};
 use novelist::layout::{FONT_SIZE, LINE, Layouts};
 use novelist::scroll::{GAP, Scroll};
 use windows::Win32::Foundation::*;
@@ -54,6 +56,7 @@ struct App {
     layouts: Layouts,
     scroll: Scroll,
     sel: Selection,
+    history: History,
     /// While the left button is down: what it selects by, and the unit first clicked.
     drag: Option<(Unit, (Pos, Pos))>,
     /// The pointer during a drag, in view DIPs.
@@ -143,8 +146,8 @@ impl App {
         self.invalidate();
     }
 
-    /// Handles a navigation key, with Shift extending the selection, and
-    /// Ctrl+A; false for any other key.
+    /// Handles a navigation key, with Shift extending the selection, Ctrl+A
+    /// and undo/redo; false for any other key.
     fn key(&mut self, vk: VIRTUAL_KEY) -> bool {
         let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
         let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
@@ -165,6 +168,8 @@ impl App {
                 self.erase(if ctrl { Move::WordRight } else { Move::Right });
                 return true;
             }
+            (VK_Z, true) => return self.undo(shift),
+            (VK_Y, true) => return self.undo(true),
             (VK_A, true) => {
                 self.sel = Selection::at(Caret::default());
                 self.sel
@@ -182,7 +187,7 @@ impl App {
     /// A typed UTF-16 unit: text, Enter or Backspace (Ctrl+Backspace by word).
     fn char(&mut self, unit: u16) {
         let text = match unit {
-            0x0D => "\n".to_string(),
+            0x0D => return self.edit("\n", None),
             0x08 => return self.erase(Move::Left),
             0x7F => return self.erase(Move::WordLeft),
             0xD800..=0xDBFF => return self.surrogate = unit,
@@ -191,23 +196,58 @@ impl App {
             ..0x20 => return,
             _ => String::from_utf16_lossy(&[unit]),
         };
-        self.edit(&text);
+        self.edit(&text, Some(Group::Typing));
     }
 
     /// Delete or Backspace: removes the selection, or else up to where `mv` goes.
     fn erase(&mut self, mv: Move) {
+        let mut group = None;
         if self.sel.range().0 == self.sel.range().1 {
             self.sel.apply(mv, true, &self.doc, &mut self.layouts);
+            group = Some(Group::Deleting);
         }
-        self.edit("");
+        self.edit("", group);
     }
 
-    fn edit(&mut self, text: &str) {
+    /// Replaces the selection with `text` as an undo step that may join `group`.
+    fn edit(&mut self, text: &str, group: Option<Group>) {
         // A drag's start may no longer exist.
         self.release();
         let start = self.sel.range().0.para;
-        self.sel.replace(text, &mut self.doc, &mut self.layouts);
-        // The view's top paragraph may be gone; reveal() scrolls back to the caret.
+        self.history.change(
+            &mut self.doc,
+            &mut self.layouts,
+            &mut self.sel,
+            group,
+            Instant::now(),
+            |doc, layouts, sel| sel.replace(text, doc, layouts),
+        );
+        self.settle(start);
+    }
+
+    /// Ctrl+Z, or with `redo` Ctrl+Y and Ctrl+Shift+Z.
+    fn undo(&mut self, redo: bool) -> bool {
+        self.release();
+        let (h, doc, layouts, sel) = (
+            &mut self.history,
+            &mut self.doc,
+            &mut self.layouts,
+            &mut self.sel,
+        );
+        let start = if redo {
+            h.redo(doc, layouts, sel)
+        } else {
+            h.undo(doc, layouts, sel)
+        };
+        if let Some(start) = start {
+            self.settle(start);
+        }
+        true
+    }
+
+    /// After paragraphs from `start` on changed: the view's top paragraph may
+    /// be gone, so it moves up to `start` and reveal() scrolls back to the caret.
+    fn settle(&mut self, start: usize) {
         if self.scroll.para > start {
             self.scroll = Scroll {
                 para: start,
@@ -529,6 +569,7 @@ fn main() -> Result<()> {
                 layouts,
                 scroll: Scroll::default(),
                 sel: Selection::default(),
+                history: History::default(),
                 drag: None,
                 surrogate: 0,
                 mouse: (0.0, 0.0),
