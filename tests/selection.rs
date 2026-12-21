@@ -131,3 +131,58 @@ fn highlight_covers_selected_lines_and_marks_paragraph_ends() {
     let to_break = (Pos::new(0, 0), Pos::new(1, 0));
     assert!(highlight(&doc, &mut l, 1, to_break).is_empty());
 }
+
+fn texts(doc: &Document) -> Vec<&str> {
+    doc.paragraphs().iter().map(|p| p.text()).collect()
+}
+
+#[test]
+fn typing_replaces_the_selection_and_refreshes_layouts() {
+    let (mut doc, mut l) = setup();
+    // Lay out every paragraph first, so stale cache entries would show.
+    for i in 0..3 {
+        l.get(&doc, i);
+    }
+    let mut s = Selection {
+        anchor: Pos::new(0, 4),
+        caret: Caret::at(Pos::new(2, 6)),
+    };
+    s.replace("slow\nfast ", &mut doc, &mut l);
+    assert_eq!(texts(&doc), ["The slow", "fast one, here."]);
+    assert_eq!(s, Selection::at(Caret::at(Pos::new(1, 5))));
+    let mut fresh = Layouts::new().unwrap();
+    fresh.set_width(200.0);
+    for i in 0..2 {
+        assert_eq!(l.get(&doc, i).1, fresh.get(&doc, i).1);
+    }
+    assert_eq!(l.get(&doc, 0).1, LINE);
+    // An empty selection just inserts; empty text with a selection deletes.
+    s.replace("!", &mut doc, &mut l);
+    s.anchor = Pos::new(0, 0);
+    s.replace("", &mut doc, &mut l);
+    assert_eq!(texts(&doc), ["one, here."]);
+}
+
+#[test]
+fn typing_takes_the_style_before_it() {
+    use novelist::document::Style;
+    let bold = Style {
+        bold: true,
+        italic: false,
+    };
+    let mut p = Paragraph::default();
+    p.push("ab", bold);
+    p.push("cd", Style::default());
+    let mut doc = Document::from_paragraphs(vec![p]);
+    let mut l = Layouts::new().unwrap();
+    l.set_width(200.0);
+    let mut s = Selection::at(Caret::at(Pos::new(0, 2)));
+    s.replace("X", &mut doc, &mut l);
+    s = Selection::at(Caret::at(Pos::new(0, 0)));
+    s.replace("Y", &mut doc, &mut l);
+    let p = &doc.paragraphs()[0];
+    assert_eq!(p.text(), "YabXcd");
+    assert_eq!(p.style_at(4), bold);
+    assert_eq!(p.style_at(5), Style::default());
+    assert_eq!(p.runs()[0].len, 4);
+}

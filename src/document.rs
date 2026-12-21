@@ -64,6 +64,19 @@ impl Paragraph {
         self.kind
     }
 
+    /// The style typing at `offset` takes: that of the text before it, or
+    /// after it at the paragraph's start.
+    pub fn style_at(&self, offset: usize) -> Style {
+        let mut end = 0;
+        self.runs
+            .iter()
+            .find(|r| {
+                end += r.len;
+                end >= offset
+            })
+            .map_or(Style::default(), |r| r.style)
+    }
+
     /// Appends styled text; how a loader builds a paragraph.
     pub fn push(&mut self, s: &str, style: Style) {
         self.insert(self.text.len(), s, style);

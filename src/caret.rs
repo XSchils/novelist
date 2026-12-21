@@ -221,6 +221,17 @@ impl Selection {
         }
     }
 
+    /// Typing: replaces the selection with `text` (where `\n` splits the
+    /// paragraph) in the style before it, leaving the caret after it.
+    pub fn replace(&mut self, text: &str, doc: &mut Document, layouts: &mut Layouts) {
+        let (s, e) = self.range();
+        let style = doc.paragraphs()[s.para].style_at(s.offset);
+        doc.delete(s, e);
+        let end = doc.insert(s, text, style);
+        layouts.replace(s.para..e.para + 1, end.para - s.para + 1);
+        *self = Selection::at(Caret::at(end));
+    }
+
     /// A drag from `from` (the unit first clicked) to the unit around `to`.
     pub fn select(&mut self, doc: &Document, unit: Unit, from: (Pos, Pos), to: Caret) {
         let (s, e) = around(doc, unit, to.pos);

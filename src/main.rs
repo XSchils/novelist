@@ -58,6 +58,8 @@ struct App {
     drag: Option<(Unit, (Pos, Pos))>,
     /// The pointer during a drag, in view DIPs.
     mouse: (f32, f32),
+    /// A UTF-16 high surrogate waiting for its WM_CHAR partner.
+    surrogate: u16,
     /// Click count (1-3), time and pixel position of the last click.
     clicks: (usize, i32, i32, i32),
     /// Wheel distance not yet scrolled, in DIPs.
@@ -159,6 +161,10 @@ impl App {
             (VK_DOWN, _) => Move::Down,
             (VK_PRIOR, _) => return self.page(Move::Up, shift),
             (VK_NEXT, _) => return self.page(Move::Down, shift),
+            (VK_DELETE, _) => {
+                self.erase(if ctrl { Move::WordRight } else { Move::Right });
+                return true;
+            }
             (VK_A, true) => {
                 self.sel = Selection::at(Caret::default());
                 self.sel
@@ -171,6 +177,44 @@ impl App {
         self.sel.apply(mv, shift, &self.doc, &mut self.layouts);
         self.reveal();
         true
+    }
+
+    /// A typed UTF-16 unit: text, Enter or Backspace (Ctrl+Backspace by word).
+    fn char(&mut self, unit: u16) {
+        let text = match unit {
+            0x0D => "\n".to_string(),
+            0x08 => return self.erase(Move::Left),
+            0x7F => return self.erase(Move::WordLeft),
+            0xD800..=0xDBFF => return self.surrogate = unit,
+            0xDC00..=0xDFFF => String::from_utf16_lossy(&[self.surrogate, unit]),
+            // Other control characters come from Ctrl+key shortcuts.
+            ..0x20 => return,
+            _ => String::from_utf16_lossy(&[unit]),
+        };
+        self.edit(&text);
+    }
+
+    /// Delete or Backspace: removes the selection, or else up to where `mv` goes.
+    fn erase(&mut self, mv: Move) {
+        if self.sel.range().0 == self.sel.range().1 {
+            self.sel.apply(mv, true, &self.doc, &mut self.layouts);
+        }
+        self.edit("");
+    }
+
+    fn edit(&mut self, text: &str) {
+        // A drag's start may no longer exist.
+        self.release();
+        let start = self.sel.range().0.para;
+        self.sel.replace(text, &mut self.doc, &mut self.layouts);
+        // The view's top paragraph may be gone; reveal() scrolls back to the caret.
+        if self.scroll.para > start {
+            self.scroll = Scroll {
+                para: start,
+                offset: 0.0,
+            };
+        }
+        self.reveal();
     }
 
     /// PgUp/PgDn: moves the caret a screen of lines and the view along with it.
@@ -484,6 +528,7 @@ fn main() -> Result<()> {
                 scroll: Scroll::default(),
                 sel: Selection::default(),
                 drag: None,
+                surrogate: 0,
                 mouse: (0.0, 0.0),
                 clicks: (0, 0, 0, 0),
                 pending: 0.0,
@@ -493,6 +538,7 @@ fn main() -> Result<()> {
         let _ = ShowWindow(hwnd, SW_SHOWDEFAULT);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
     }
@@ -514,6 +560,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         }
         WM_TIMER if wparam.0 == DRAG_TIMER => with_app(App::autoscroll),
         WM_TIMER => with_app(App::tick),
+        WM_CHAR => with_app(|a| a.char(wparam.0 as u16)),
         WM_LBUTTONDOWN => with_app(|a| a.press(lparam)),
         WM_MOUSEMOVE => with_app(|a| a.mouse_move(lparam)),
         WM_LBUTTONUP | WM_CAPTURECHANGED => with_app(App::release),
