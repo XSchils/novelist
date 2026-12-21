@@ -88,6 +88,13 @@ needs a reason tied to goal 1.
   A drag in the top or bottom margin autoscrolls. Typing replaces the
   selection and takes the style of the text before it. An edit drops only
   the layouts of the paragraphs it touched.
+- **Undo** keeps, per step, only the paragraphs the edit touched (before
+  and after) plus the selection on both sides, not a copy of the chapter,
+  so history stays small. Typing, and Backspace/Delete from a caret, each
+  group into one step until a pause of 1 s, a caret move or Enter. Undo
+  restores the selection from before the step; for a grouped deletion
+  that is the caret where it started. Any edit (formatting too) goes
+  through the same path, so it is undoable. History is unbounded for now.
 - **IME:** IMM32 first. Move to TSF only if IMM32 falls short.
 - **Rendering is event-driven:** nothing redraws without input, so idle
   CPU is 0%.

@@ -147,7 +147,11 @@ fn typing_replaces_the_selection_and_refreshes_layouts() {
         anchor: Pos::new(0, 4),
         caret: Caret::at(Pos::new(2, 6)),
     };
-    s.replace("slow\nfast ", &mut doc, &mut l);
+    let now = std::time::Instant::now();
+    let mut h = novelist::history::History::default();
+    h.change(&mut doc, &mut l, &mut s, None, now, |d, s| {
+        s.replace("slow\nfast ", d)
+    });
     assert_eq!(texts(&doc), ["The slow", "fast one, here."]);
     assert_eq!(s, Selection::at(Caret::at(Pos::new(1, 5))));
     let mut fresh = Layouts::new().unwrap();
@@ -157,9 +161,9 @@ fn typing_replaces_the_selection_and_refreshes_layouts() {
     }
     assert_eq!(l.get(&doc, 0).1, LINE);
     // An empty selection just inserts; empty text with a selection deletes.
-    s.replace("!", &mut doc, &mut l);
+    s.replace("!", &mut doc);
     s.anchor = Pos::new(0, 0);
-    s.replace("", &mut doc, &mut l);
+    s.replace("", &mut doc);
     assert_eq!(texts(&doc), ["one, here."]);
 }
 
@@ -174,12 +178,10 @@ fn typing_takes_the_style_before_it() {
     p.push("ab", bold);
     p.push("cd", Style::default());
     let mut doc = Document::from_paragraphs(vec![p]);
-    let mut l = Layouts::new().unwrap();
-    l.set_width(200.0);
     let mut s = Selection::at(Caret::at(Pos::new(0, 2)));
-    s.replace("X", &mut doc, &mut l);
+    s.replace("X", &mut doc);
     s = Selection::at(Caret::at(Pos::new(0, 0)));
-    s.replace("Y", &mut doc, &mut l);
+    s.replace("Y", &mut doc);
     let p = &doc.paragraphs()[0];
     assert_eq!(p.text(), "YabXcd");
     assert_eq!(p.style_at(4), bold);
