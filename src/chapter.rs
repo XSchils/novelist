@@ -4,11 +4,6 @@
 
 use crate::document::{Document, Kind, Paragraph, Style};
 
-/// `7, "Rain"` → `007 Rain.md`.
-pub fn file_name(order: usize, title: &str) -> String {
-    format!("{order:03} {title}.md")
-}
-
 /// `007 Rain.md` → `(7, "Rain")`; `None` for anything else.
 pub fn parse_file_name(name: &str) -> Option<(usize, &str)> {
     let (order, title) = name.strip_suffix(".md")?.split_once(' ')?;
