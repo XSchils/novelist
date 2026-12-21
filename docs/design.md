@@ -92,6 +92,8 @@ update them.
   `src/lib.rs`, and `main.rs` stays thin.
 - Every change goes through a PR that passes CI: fmt, clippy
   `-D warnings`, tests, release build, `cargo deny`, and the budgets.
+  A ruleset on `main` (no bypass, admins included) enforces this: it
+  blocks direct pushes, force-pushes and deletion, and needs the `ci` check.
   CI also runs weekly so new RustSec advisories surface on an idle repo.
   Releases are cut by `release.yml` from a `v*` tag.
 - Every user-facing change gets a CHANGELOG.md entry
