@@ -24,6 +24,14 @@ over, and its data was discarded.
 - Books hold chapters. There are no volumes.
 - A chapter list overlay opens with one key, then jumps to a chapter or
   manages chapters and books.
+  Ctrl+O opens it in place of the page (Esc or Ctrl+O closes it): the
+  book's name, the filter being typed, then its chapters by number and
+  after them the other books in italic. Typing keeps the rows holding
+  every word typed (ignoring case, so `12` or `fall` both find
+  `12  The Fall`); arrows move, Enter opens a chapter or shows a book's
+  chapters. It opens on the current chapter, so Ctrl+O, Down, Enter is
+  the next chapter. The list is read from disk each time it opens, so
+  files changed outside the app show up.
 - Formatting is limited to bold, italic and scene break (`* * *`),
   all from the keyboard. The Inkstone paste spike (#4) showed bold, italic
   and bold+italic survive a CF_HTML paste. Alignment does not, so the

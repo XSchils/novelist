@@ -7,5 +7,6 @@ pub mod document;
 pub mod history;
 pub mod ime;
 pub mod layout;
+pub mod library;
 pub mod save;
 pub mod scroll;

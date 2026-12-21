@@ -1,0 +1,82 @@
+use novelist::library::{Item, Picker};
+use std::fs;
+use std::path::PathBuf;
+
+/// A library with books `Ashes` (chapters 2, 10 and 1, plus stray files) and `Bloom`.
+fn library(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("novelist-library-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&d);
+    let ashes = d.join("Ashes");
+    fs::create_dir_all(&ashes).unwrap();
+    fs::create_dir_all(d.join("Bloom")).unwrap();
+    for f in ["010 The Fall.md", "002 Rain.md", "001 Embers.md", "notes.txt", "003 Half.md.tmp"] {
+        fs::write(ashes.join(f), "").unwrap();
+    }
+    fs::write(d.join("Bloom").join("001 Seed.md"), "").unwrap();
+    d
+}
+
+fn labels(p: &Picker) -> Vec<&str> {
+    p.shown().iter().map(|e| e.label.as_str()).collect()
+}
+
+#[test]
+fn chapters_come_in_number_order_then_the_other_books() {
+    let lib = library("order");
+    let p = Picker::new(lib.clone(), Some(lib.join("Ashes")), None);
+    assert_eq!(labels(&p), ["1  Embers", "2  Rain", "10  The Fall", "Bloom"]);
+    assert_eq!(p.book_name(), "Ashes");
+}
+
+#[test]
+fn opens_on_the_current_chapter() {
+    let lib = library("current");
+    let ashes = lib.join("Ashes");
+    let p = Picker::new(lib.clone(), Some(ashes.clone()), Some(&ashes.join("002 Rain.md")));
+    assert_eq!(p.index, 1);
+}
+
+#[test]
+fn typing_filters_by_every_word_ignoring_case() {
+    let lib = library("filter");
+    let mut p = Picker::new(lib.clone(), Some(lib.join("Ashes")), None);
+    p.step(2);
+    p.set_query("the FALL".into());
+    assert_eq!((labels(&p), p.index), (vec!["10  The Fall"], 0));
+    p.set_query("10".into());
+    assert_eq!(labels(&p), ["10  The Fall"]);
+    p.set_query("zzz".into());
+    assert!(labels(&p).is_empty());
+    assert_eq!(p.choose(), None);
+}
+
+#[test]
+fn arrows_stop_at_either_end() {
+    let lib = library("step");
+    let mut p = Picker::new(lib.clone(), Some(lib.join("Ashes")), None);
+    p.step(-1);
+    assert_eq!(p.index, 0);
+    p.step(99);
+    assert_eq!(p.index, 3);
+}
+
+#[test]
+fn enter_opens_a_chapter_or_switches_book() {
+    let lib = library("choose");
+    let mut p = Picker::new(lib.clone(), Some(lib.join("Ashes")), None);
+    p.step(1);
+    assert_eq!(p.choose(), Some(lib.join("Ashes").join("002 Rain.md")));
+
+    p.set_query("bloom".into());
+    assert_eq!(p.choose(), None);
+    assert_eq!((p.book_name(), p.query.as_str()), ("Bloom".into(), ""));
+    assert_eq!(labels(&p), ["1  Seed", "Ashes"]);
+    assert_eq!(p.shown()[1].item, Item::Book(lib.join("Ashes")));
+}
+
+#[test]
+fn no_book_lists_only_books() {
+    let lib = library("none");
+    let p = Picker::new(lib.clone(), None, None);
+    assert_eq!(labels(&p), ["Ashes", "Bloom"]);
+}
