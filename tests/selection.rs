@@ -46,14 +46,8 @@ fn around_picks_words_spaces_punctuation_and_paragraphs() {
     assert_eq!(w(16), (Pos::new(2, 15), Pos::new(2, 16)));
     assert_eq!(w(9), (Pos::new(2, 6), Pos::new(2, 9)));
     assert_eq!(w(10), (Pos::new(2, 10), Pos::new(2, 11)));
-    assert_eq!(
-        around(&doc, Unit::Word, Pos::new(1, 0)),
-        (Pos::new(1, 0), Pos::new(1, 0))
-    );
-    assert_eq!(
-        around(&doc, Unit::Para, Pos::new(2, 3)),
-        (Pos::new(2, 0), Pos::new(2, 16))
-    );
+    assert_eq!(around(&doc, Unit::Word, Pos::new(1, 0)), (Pos::new(1, 0), Pos::new(1, 0)));
+    assert_eq!(around(&doc, Unit::Para, Pos::new(2, 3)), (Pos::new(2, 0), Pos::new(2, 16)));
     let p = Pos::new(0, 4);
     assert_eq!(around(&doc, Unit::Char, p), (p, p));
 }
@@ -72,10 +66,7 @@ fn shift_extends_and_plain_left_right_collapse() {
     s.apply(Move::Left, false, &doc, &mut l);
     assert_eq!(s, Selection::at(Caret::at(start)));
     // Collapsing to the end, then a plain move moves both ends.
-    let mut s = Selection {
-        anchor: Pos::new(2, 0),
-        caret: Caret::at(Pos::new(2, 5)),
-    };
+    let mut s = Selection { anchor: Pos::new(2, 0), caret: Caret::at(Pos::new(2, 5)) };
     s.apply(Move::Right, false, &doc, &mut l);
     assert_eq!(s.range(), (Pos::new(2, 5), Pos::new(2, 5)));
     s.apply(Move::Right, false, &doc, &mut l);
@@ -98,20 +89,10 @@ fn drags_extend_by_the_unit_first_clicked() {
     s.select(&doc, Unit::Para, from, Caret::at(Pos::new(0, 10)));
     assert_eq!((s.anchor, s.caret.pos), (Pos::new(2, 16), Pos::new(0, 0)));
     // By character, the caret keeps where the pointer put it.
-    let to = Caret {
-        pos: Pos::new(0, 20),
-        upstream: true,
-        goal: None,
-    };
+    let to = Caret { pos: Pos::new(0, 20), upstream: true, goal: None };
     let a = Pos::new(2, 3);
     s.select(&doc, Unit::Char, (a, a), to);
-    assert_eq!(
-        s,
-        Selection {
-            anchor: a,
-            caret: to
-        }
-    );
+    assert_eq!(s, Selection { anchor: a, caret: to });
 }
 
 #[test]
@@ -143,15 +124,10 @@ fn typing_replaces_the_selection_and_refreshes_layouts() {
     for i in 0..3 {
         l.get(&doc, i);
     }
-    let mut s = Selection {
-        anchor: Pos::new(0, 4),
-        caret: Caret::at(Pos::new(2, 6)),
-    };
+    let mut s = Selection { anchor: Pos::new(0, 4), caret: Caret::at(Pos::new(2, 6)) };
     let now = std::time::Instant::now();
     let mut h = novelist::history::History::default();
-    h.change(&mut doc, &mut l, &mut s, None, now, |d, s| {
-        s.replace("slow\nfast ", d)
-    });
+    h.change(&mut doc, &mut l, &mut s, None, now, |d, s| s.replace("slow\nfast ", d));
     assert_eq!(texts(&doc), ["The slow", "fast one, here."]);
     assert_eq!(s, Selection::at(Caret::at(Pos::new(1, 5))));
     let mut fresh = Layouts::new().unwrap();
@@ -170,10 +146,7 @@ fn typing_replaces_the_selection_and_refreshes_layouts() {
 #[test]
 fn typing_takes_the_style_before_it() {
     use novelist::document::Style;
-    let bold = Style {
-        bold: true,
-        italic: false,
-    };
+    let bold = Style { bold: true, italic: false };
     let mut p = Paragraph::default();
     p.push("ab", bold);
     p.push("cd", Style::default());

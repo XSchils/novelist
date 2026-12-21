@@ -32,12 +32,7 @@ impl Layouts {
             )?;
             // Uniform, so a fallback font (say for 漢字) can't make one line taller.
             format.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, LINE, LINE * 0.8)?;
-            Ok(Self {
-                dw,
-                format,
-                width: 0.0,
-                cache: Vec::new(),
-            })
+            Ok(Self { dw, format, width: 0.0, cache: Vec::new() })
         }
     }
 
@@ -58,16 +53,9 @@ impl Layouts {
         let text: Vec<u16> = text.encode_utf16().collect();
         unsafe {
             let l = self.dw.CreateTextLayout(&text, &self.format, self.width, f32::MAX)?;
-            let all = DWRITE_TEXT_RANGE {
-                startPosition: 0,
-                length: text.len() as u32,
-            };
+            let all = DWRITE_TEXT_RANGE { startPosition: 0, length: text.len() as u32 };
             l.SetFontSize(TITLE_SIZE, all)?;
-            l.SetLineSpacing(
-                DWRITE_LINE_SPACING_METHOD_UNIFORM,
-                TITLE_SIZE * 1.25,
-                TITLE_SIZE,
-            )?;
+            l.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, TITLE_SIZE * 1.25, TITLE_SIZE)?;
             l.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
             let mut m = DWRITE_TEXT_METRICS::default();
             l.GetMetrics(&mut m)?;
@@ -110,10 +98,7 @@ fn build(
         let (mut at, mut start) = (0, 0);
         for r in p.runs() {
             let length = p.text()[at..at + r.len].encode_utf16().count() as u32;
-            let range = DWRITE_TEXT_RANGE {
-                startPosition: start,
-                length,
-            };
+            let range = DWRITE_TEXT_RANGE { startPosition: start, length };
             if r.style.bold {
                 l.SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, range)?;
             }

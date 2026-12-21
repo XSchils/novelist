@@ -35,13 +35,7 @@ fn chapter() -> Document {
             for w in 0..100 {
                 let word = WORDS[(i * 7 + w * 5) % WORDS.len()];
                 let bold = i % 5 == 0 && w < 6;
-                p.push(
-                    &format!("{word} "),
-                    Style {
-                        bold,
-                        italic: false,
-                    },
-                );
+                p.push(&format!("{word} "), Style { bold, italic: false });
             }
             p
         })
@@ -93,9 +87,7 @@ fn keystrokes_stay_inside_the_budgets() {
             }
             _ => ("e", Some(Group::Typing)),
         };
-        history.change(&mut doc, &mut layouts, &mut sel, group, now, |d, s| {
-            s.replace(text, d)
-        });
+        history.change(&mut doc, &mut layouts, &mut sel, group, now, |d, s| s.replace(text, d));
         // Lay out a screenful from the caret's paragraph and place the
         // caret, as the next paint does.
         let (mut i, mut y) = (sel.caret.pos.para, 0.0);

@@ -32,10 +32,7 @@ pub struct Caret {
 
 impl Caret {
     pub fn at(pos: Pos) -> Self {
-        Self {
-            pos,
-            ..Self::default()
-        }
+        Self { pos, ..Self::default() }
     }
 
     pub fn apply(&mut self, mv: Move, doc: &Document, layouts: &mut Layouts) {
@@ -112,10 +109,7 @@ impl Caret {
         };
         let ls = lines(&layouts.get(doc, para).0);
         let y = ls[..line].iter().map(|m| m.height).sum::<f32>() + ls[line].height / 2.0;
-        Caret {
-            goal: Some(x),
-            ..Caret::hit(doc, layouts, para, x, y)
-        }
+        Caret { goal: Some(x), ..Caret::hit(doc, layouts, para, x, y) }
     }
 
     /// The caret nearest (x, y), in DIPs from paragraph `para`'s top-left.
@@ -131,13 +125,7 @@ impl Caret {
         let (mut trailing, mut inside) = (BOOL::default(), BOOL::default());
         let mut m = DWRITE_HIT_TEST_METRICS::default();
         unsafe {
-            l.HitTestPoint(
-                x,
-                top + lines[line].height / 2.0,
-                &mut trailing,
-                &mut inside,
-                &mut m,
-            )
+            l.HitTestPoint(x, top + lines[line].height / 2.0, &mut trailing, &mut inside, &mut m)
         }
         .expect("DirectWrite hit test");
         let u = m.textPosition + if trailing.as_bool() { m.length } else { 0 };
@@ -185,10 +173,7 @@ pub struct Selection {
 
 impl Selection {
     pub fn at(caret: Caret) -> Self {
-        Self {
-            anchor: caret.pos,
-            caret,
-        }
+        Self { anchor: caret.pos, caret }
     }
 
     /// Start and end, in document order.
@@ -227,15 +212,9 @@ impl Selection {
         let (s, e) = around(doc, unit, to.pos);
         let at = |p| if p == to.pos { to } else { Caret::at(p) };
         *self = if s < from.0 {
-            Selection {
-                anchor: from.1,
-                caret: at(s),
-            }
+            Selection { anchor: from.1, caret: at(s) }
         } else {
-            Selection {
-                anchor: from.0,
-                caret: at(e.max(from.1)),
-            }
+            Selection { anchor: from.0, caret: at(e.max(from.1)) }
         };
     }
 }

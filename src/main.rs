@@ -46,11 +46,7 @@ const CF_UNICODETEXT: u32 = 13;
 struct App {
     hwnd: HWND,
     d2d: ID2D1Factory,
-    rt: Option<(
-        ID2D1HwndRenderTarget,
-        ID2D1SolidColorBrush,
-        ID2D1SolidColorBrush,
-    )>,
+    rt: Option<(ID2D1HwndRenderTarget, ID2D1SolidColorBrush, ID2D1SolidColorBrush)>,
     doc: Document,
     layouts: Layouts,
     scroll: Scroll,
@@ -83,10 +79,7 @@ impl App {
     fn view(&self) -> (f32, f32) {
         let mut rc = RECT::default();
         let _ = unsafe { GetClientRect(self.hwnd, &mut rc) };
-        (
-            rc.right as f32 * self.scale(),
-            rc.bottom as f32 * self.scale(),
-        )
+        (rc.right as f32 * self.scale(), rc.bottom as f32 * self.scale())
     }
 
     /// Space above paragraph `i`'s text inside its block: the title's, for paragraph 0.
@@ -112,9 +105,8 @@ impl App {
         let (view, head) = (self.view().1, self.head(0));
         let (doc, layouts) = (&self.doc, &mut self.layouts);
         let n = doc.paragraphs().len();
-        self.scroll.scroll_by(delta, view, n, |i| {
-            layouts.get(doc, i).1 + if i == 0 { head } else { 0.0 }
-        })
+        self.scroll
+            .scroll_by(delta, view, n, |i| layouts.get(doc, i).1 + if i == 0 { head } else { 0.0 })
     }
 
     fn resize(&mut self) {
@@ -160,17 +152,9 @@ impl App {
     /// One animation step: covers part of the pending distance, easing out.
     // ponytail: frames are paced by WM_TIMER (~64 Hz); a vsync-paced loop if it ever looks uneven.
     fn tick(&mut self) {
-        let step = if self.pending.abs() < 1.0 {
-            self.pending
-        } else {
-            self.pending * 0.35
-        };
+        let step = if self.pending.abs() < 1.0 { self.pending } else { self.pending * 0.35 };
         let moved = self.scroll_by(step);
-        self.pending = if moved == step {
-            self.pending - step
-        } else {
-            0.0
-        };
+        self.pending = if moved == step { self.pending - step } else { 0.0 };
         if self.pending == 0.0 {
             unsafe {
                 let _ = KillTimer(Some(self.hwnd), SCROLL_TIMER);
@@ -271,13 +255,8 @@ impl App {
                     let attrs = ime_bytes(himc, GCS_COMPATTR);
                     let cursor = ImmGetCompositionStringW(himc, GCS_CURSORPOS, None, 0).max(0);
                     let c = self.ime.as_ref().unwrap();
-                    self.sel = c.show(
-                        &mut self.doc,
-                        &mut self.layouts,
-                        &text,
-                        &attrs,
-                        cursor as usize,
-                    );
+                    self.sel =
+                        c.show(&mut self.doc, &mut self.layouts, &text, &attrs, cursor as usize);
                     self.reveal();
                     self.place_candidates(himc);
                 }
@@ -319,12 +298,7 @@ impl App {
                     dwIndex: 0,
                     dwStyle: CFS_EXCLUDE,
                     ptCurrentPos: POINT { x, y: b },
-                    rcArea: RECT {
-                        left: x,
-                        top: t,
-                        right: x + 1,
-                        bottom: b,
-                    },
+                    rcArea: RECT { left: x, top: t, right: x + 1, bottom: b },
                 },
             );
         }
@@ -405,10 +379,7 @@ impl App {
     /// be gone, so it moves up to `start` and reveal() scrolls back to the caret.
     fn settle(&mut self, start: usize) {
         if self.scroll.para > start {
-            self.scroll = Scroll {
-                para: start,
-                offset: 0.0,
-            };
+            self.scroll = Scroll { para: start, offset: 0.0 };
         }
         self.reveal();
     }
@@ -450,10 +421,7 @@ impl App {
         let h = self.view().1;
         let delta = match self.caret_top() {
             None => {
-                self.scroll = Scroll {
-                    para: self.sel.caret.pos.para,
-                    offset: 0.0,
-                };
+                self.scroll = Scroll { para: self.sel.caret.pos.para, offset: 0.0 };
                 let head = self.head(self.sel.caret.pos.para);
                 MARGIN + head + self.sel.caret.point(&self.doc, &mut self.layouts).1 + LINE / 2.0
                     - h / 2.0
@@ -597,10 +565,7 @@ impl App {
                     },
                     &D2D1_HWND_RENDER_TARGET_PROPERTIES {
                         hwnd: self.hwnd,
-                        pixelSize: D2D_SIZE_U {
-                            width: rc.right as u32,
-                            height: rc.bottom as u32,
-                        },
+                        pixelSize: D2D_SIZE_U { width: rc.right as u32, height: rc.bottom as u32 },
                         presentOptions: D2D1_PRESENT_OPTIONS_NONE,
                     },
                 )?;
@@ -614,10 +579,7 @@ impl App {
             let px = 1.0 / self.scale();
             let snap = |v: f32| (v * px).round() / px;
             let x = self.column_x();
-            let at = |y| Vector2 {
-                x: snap(x),
-                y: snap(y),
-            };
+            let at = |y| Vector2 { x: snap(x), y: snap(y) };
             // Include paragraphs reaching into the top margin.
             let (mut i, mut y) = self.walk_back(0.0);
             rt.BeginDraw();
@@ -749,10 +711,7 @@ fn load() -> (String, Document) {
 /// Covers the whole monitor the window is on, taskbar included.
 fn fill(hwnd: HWND) {
     unsafe {
-        let mut mi = MONITORINFO {
-            cbSize: size_of::<MONITORINFO>() as u32,
-            ..Default::default()
-        };
+        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         if GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
             let r = mi.rcMonitor;
             let _ = SetWindowPos(

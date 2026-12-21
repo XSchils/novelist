@@ -1,21 +1,9 @@
 use novelist::document::{Document, Format, Kind, Paragraph, Pos, Run, Style, clean_paste};
 
-const B: Style = Style {
-    bold: true,
-    italic: false,
-};
-const I: Style = Style {
-    bold: false,
-    italic: true,
-};
-const BI: Style = Style {
-    bold: true,
-    italic: true,
-};
-const P: Style = Style {
-    bold: false,
-    italic: false,
-};
+const B: Style = Style { bold: true, italic: false };
+const I: Style = Style { bold: false, italic: true };
+const BI: Style = Style { bold: true, italic: true };
+const P: Style = Style { bold: false, italic: false };
 
 fn texts(d: &Document) -> Vec<&str> {
     d.paragraphs().iter().map(|p| p.text()).collect()
@@ -290,15 +278,9 @@ fn text_copies_across_paragraphs_with_scene_breaks() {
 #[test]
 fn paste_from_word_and_browsers_becomes_clean_paragraphs() {
     // Word: CRLF per paragraph, \v for a manual line break, tabs.
-    assert_eq!(
-        clean_paste("\tFirst para.\r\nSecond\u{b}line.\r\n"),
-        "First para.\nSecond\nline."
-    );
+    assert_eq!(clean_paste("\tFirst para.\r\nSecond\u{b}line.\r\n"), "First para.\nSecond\nline.");
     // Browser: blank lines between paragraphs, indents and trailing spaces.
-    assert_eq!(
-        clean_paste("One.  \n\n   Two.\n \n\nThree."),
-        "One.\nTwo.\nThree."
-    );
+    assert_eq!(clean_paste("One.  \n\n   Two.\n \n\nThree."), "One.\nTwo.\nThree.");
     // Mid-sentence spaces at the edges stay; control characters go.
     assert_eq!(clean_paste(" word\u{7} "), " word ");
     assert_eq!(clean_paste("a\rb\u{2029}c"), "a\nb\nc");

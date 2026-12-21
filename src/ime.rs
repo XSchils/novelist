@@ -18,10 +18,7 @@ pub struct Composition {
 
 impl Composition {
     pub fn new(doc: &Document, at: Pos) -> Self {
-        Self {
-            at,
-            para: doc.paragraphs()[at.para].clone(),
-        }
+        Self { at, para: doc.paragraphs()[at.para].clone() }
     }
 
     /// Shows `text` (underlined) in place of the last one. `attrs` holds an
@@ -40,10 +37,7 @@ impl Composition {
         doc.insert(self.at, text, style);
         let start = to_u16(doc.paragraphs()[self.at.para].text(), self.at.offset);
         let len = text.encode_utf16().count() as u32;
-        let range = DWRITE_TEXT_RANGE {
-            startPosition: start,
-            length: len,
-        };
+        let range = DWRITE_TEXT_RANGE { startPosition: start, length: len };
         unsafe { layouts.get(doc, self.at.para).0.SetUnderline(true, range) }
             .expect("DirectWrite underline");
         let at = |u: usize| Pos::new(self.at.para, self.at.offset + to_byte(text, u as u32));
@@ -51,10 +45,7 @@ impl Composition {
         match target {
             Some(s) => {
                 let n = attrs[s..].iter().take_while(|a| TARGET.contains(a)).count();
-                Selection {
-                    anchor: at(s),
-                    caret: Caret::at(at(s + n)),
-                }
+                Selection { anchor: at(s), caret: Caret::at(at(s + n)) }
             }
             None => Selection::at(Caret::at(at(cursor))),
         }

@@ -29,14 +29,9 @@ impl Ed {
     /// Types `text` `ms` after the previous edit.
     fn ty(&mut self, text: &str, group: Option<Group>, ms: u64) {
         self.t += Duration::from_millis(ms);
-        self.h.change(
-            &mut self.doc,
-            &mut self.l,
-            &mut self.sel,
-            group,
-            self.t,
-            |d, s| s.replace(text, d),
-        );
+        self.h.change(&mut self.doc, &mut self.l, &mut self.sel, group, self.t, |d, s| {
+            s.replace(text, d)
+        });
     }
 
     fn backspace(&mut self) {
@@ -91,13 +86,7 @@ fn a_pause_a_caret_jump_or_a_newline_breaks_the_group() {
     e.ty("y", Some(Group::Typing), 10);
     e.ty("z", Some(Group::Typing), 10);
     assert_eq!(e.texts(), ["x", "yzabcd"]);
-    let steps = [
-        vec!["x", "abcd"],
-        vec!["xabcd"],
-        vec!["abcd"],
-        vec!["abc"],
-        vec!["ab"],
-    ];
+    let steps = [vec!["x", "abcd"], vec!["xabcd"], vec!["abcd"], vec!["abc"], vec!["ab"]];
     for want in steps {
         e.undo();
         assert_eq!(e.texts(), want);
@@ -124,10 +113,7 @@ fn backspaces_group_apart_from_typing() {
 fn replacing_a_multi_paragraph_selection_round_trips() {
     let mut e = Ed::new(&["alpha", "beta", "gamma", "delta"]);
     let before = e.doc.clone();
-    e.sel = Selection {
-        anchor: Pos::new(2, 2),
-        caret: Caret::at(Pos::new(0, 3)),
-    };
+    e.sel = Selection { anchor: Pos::new(2, 2), caret: Caret::at(Pos::new(0, 3)) };
     let sel = e.sel;
     e.ty("X\nY", Some(Group::Typing), 0);
     let after = (e.doc.clone(), e.sel);
@@ -142,10 +128,7 @@ fn replacing_a_multi_paragraph_selection_round_trips() {
 fn formatting_is_undoable_and_keeps_the_selection() {
     let mut e = Ed::new(&["plain text", "more"]);
     let before = e.doc.clone();
-    e.sel = Selection {
-        anchor: Pos::new(0, 6),
-        caret: Caret::at(Pos::new(1, 2)),
-    };
+    e.sel = Selection { anchor: Pos::new(0, 6), caret: Caret::at(Pos::new(1, 2)) };
     let sel = e.sel;
     e.h.change(&mut e.doc, &mut e.l, &mut e.sel, None, e.t, |d, s| {
         let (a, b) = s.range();

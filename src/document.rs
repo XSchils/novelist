@@ -55,10 +55,7 @@ impl Paragraph {
     }
 
     pub fn scene_break() -> Self {
-        Self {
-            kind: Kind::SceneBreak,
-            ..Self::default()
-        }
+        Self { kind: Kind::SceneBreak, ..Self::default() }
     }
 
     pub fn text(&self) -> &str {
@@ -98,10 +95,7 @@ impl Paragraph {
         self.kind = Kind::Normal;
         self.text.insert_str(at, s);
         let tail = split_runs(&mut self.runs, at);
-        self.runs.push(Run {
-            len: s.len(),
-            style,
-        });
+        self.runs.push(Run { len: s.len(), style });
         self.runs.extend(tail);
         normalize(&mut self.runs);
     }
@@ -156,10 +150,7 @@ fn split_runs(runs: &mut Vec<Run>, at: usize) -> Vec<Run> {
             let mut tail = runs.split_off(i);
             let head = at - start;
             if head > 0 {
-                runs.push(Run {
-                    len: head,
-                    style: tail[0].style,
-                });
+                runs.push(Run { len: head, style: tail[0].style });
                 tail[0].len -= head;
             }
             return tail;
@@ -286,11 +277,7 @@ impl Document {
     fn spans(&self, start: Pos, end: Pos) -> impl Iterator<Item = (usize, Range<usize>)> {
         (start.para..=end.para).map(move |i| {
             let s = if i == start.para { start.offset } else { 0 };
-            let e = if i == end.para {
-                end.offset
-            } else {
-                self.paras[i].text.len()
-            };
+            let e = if i == end.para { end.offset } else { self.paras[i].text.len() };
             (i, s..e)
         })
     }
