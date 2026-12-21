@@ -10,6 +10,7 @@ use novelist::document::{Document, Format, Pos, Style, clean_paste};
 use novelist::history::{Group, History};
 use novelist::ime::Composition;
 use novelist::layout::{FONT_SIZE, LINE, Layouts};
+use novelist::library::{Item, Picker};
 use novelist::save::Saver;
 use novelist::scroll::{GAP, Scroll};
 use windows::Win32::Foundation::*;
@@ -80,6 +81,8 @@ struct App {
     /// The Markdown last saved (or loaded), so an unchanged chapter isn't rewritten.
     saved: String,
     saver: Saver,
+    /// The chapter list, while it is open (Ctrl+O).
+    list: Option<Picker>,
 }
 
 impl App {
@@ -123,13 +126,92 @@ impl App {
         // Rebuilt at the new size on the next paint.
         self.rt = None;
         self.layouts.set_width((self.view().0 - 2.0 * MARGIN).clamp(100.0, COLUMN));
+        self.retitle();
+        self.scroll_by(0.0);
+        self.invalidate();
+    }
+
+    /// Lays out the chapter title at the column width.
+    fn retitle(&mut self) {
         self.heading = Some(
             self.layouts
                 .title(&self.title)
                 .map(|(l, h)| (l, h + 2.0 * LINE))
                 .expect("DirectWrite layout"),
         );
-        self.scroll_by(0.0);
+    }
+
+    /// Ctrl+O: opens the chapter list on the current chapter's book, or the
+    /// library's first book when there is none.
+    fn open_list(&mut self) {
+        let library = library();
+        let book = self.path.as_ref().and_then(|p| p.parent()).map(PathBuf::from).or_else(|| {
+            let first = Picker::new(library.clone(), None, None).entries.into_iter().next();
+            first.and_then(|e| match e.item {
+                Item::Book(b) => Some(b),
+                Item::Chapter(_) => None,
+            })
+        });
+        self.list = Some(Picker::new(library, book, self.path.as_deref()));
+        self.invalidate();
+    }
+
+    /// A key while the list is open: arrows move, Esc and Ctrl+O close.
+    fn list_key(&mut self, vk: VIRTUAL_KEY, ctrl: bool) -> bool {
+        let page = ((self.view().1 - 2.0 * MARGIN) / LINE) as isize;
+        let Some(list) = &mut self.list else { return false };
+        match (vk, ctrl) {
+            (VK_ESCAPE, _) | (VK_O, true) => self.list = None,
+            (VK_UP, _) => list.step(-1),
+            (VK_DOWN, _) => list.step(1),
+            (VK_PRIOR, _) => list.step(-page),
+            (VK_NEXT, _) => list.step(page),
+            (VK_HOME, true) => list.step(isize::MIN),
+            (VK_END, true) => list.step(isize::MAX),
+            _ => return false,
+        }
+        self.invalidate();
+        true
+    }
+
+    /// A typed character while the list is open: filters, or Enter opens the
+    /// highlighted chapter or book. Enter comes here rather than as a key so
+    /// its WM_CHAR can't land in the chapter just opened.
+    fn list_char(&mut self, text: &str) {
+        let Some(list) = &mut self.list else { return };
+        match text {
+            "\r" => {
+                if let Some(path) = list.choose() {
+                    self.list = None;
+                    self.open(path);
+                }
+            }
+            "\x08" => {
+                let mut q = list.query.clone();
+                q.pop();
+                list.set_query(q);
+            }
+            "\x7f" => list.set_query(String::new()),
+            t if t.chars().any(char::is_control) => {}
+            t => list.set_query(list.query.clone() + t),
+        }
+        self.invalidate();
+    }
+
+    /// Saves this chapter and opens the one at `path` at its start.
+    fn open(&mut self, path: PathBuf) {
+        if self.path.as_ref() == Some(&path) {
+            return;
+        }
+        self.save();
+        self.release();
+        let (title, doc, path) = read(Some(path));
+        self.saved = chapter::to_markdown(&doc);
+        (self.title, self.doc, self.path) = (title, doc, path);
+        self.layouts.clear();
+        self.retitle();
+        (self.scroll, self.sel, self.history) = Default::default();
+        (self.typing, self.pending) = (None, 0.0);
         self.invalidate();
     }
 
@@ -173,7 +255,11 @@ impl App {
     fn key(&mut self, vk: VIRTUAL_KEY) -> bool {
         let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
         let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
+        if self.list.is_some() {
+            return self.list_key(vk, ctrl);
+        }
         match (vk, ctrl) {
+            (VK_O, true) => self.open_list(),
             (VK_LEFT, false) => self.navigate(Move::Left, shift),
             (VK_RIGHT, false) => self.navigate(Move::Right, shift),
             (VK_LEFT, true) => self.navigate(Move::WordLeft, shift),
@@ -225,6 +311,9 @@ impl App {
     /// A typed UTF-16 unit: text, Enter or Backspace (Ctrl+Backspace by word).
     fn char(&mut self, unit: u16) {
         let text = match unit {
+            _ if self.list.is_some() && (unit < 0x20 || unit == 0x7F) => {
+                String::from_utf16_lossy(&[unit])
+            }
             0x0D => return self.edit("\n", None),
             0x08 => return self.erase(Move::Left),
             0x7F => return self.erase(Move::WordLeft),
@@ -234,6 +323,9 @@ impl App {
             ..0x20 => return,
             _ => String::from_utf16_lossy(&[unit]),
         };
+        if self.list.is_some() {
+            return self.list_char(&text);
+        }
         self.edit(&text, Some(Group::Typing));
     }
 
@@ -242,6 +334,15 @@ impl App {
     fn compose(&mut self, flags: u32) {
         unsafe {
             let himc = ImmGetContext(self.hwnd);
+            // ponytail: the list takes only the result, so what is being composed
+            // doesn't show; show it inline if filtering by IME text gets used.
+            if self.list.is_some() {
+                if flags & GCS_RESULTSTR.0 != 0 {
+                    self.list_char(&ime_text(himc, GCS_RESULTSTR));
+                }
+                let _ = ImmReleaseContext(self.hwnd, himc);
+                return;
+            }
             if flags & GCS_RESULTSTR.0 != 0 {
                 let text: String =
                     ime_text(himc, GCS_RESULTSTR).chars().filter(|c| !c.is_control()).collect();
@@ -630,7 +731,39 @@ impl App {
             let (mut i, mut y) = self.walk_back(0.0);
             rt.BeginDraw();
             rt.Clear(Some(&PAPER));
-            while i < self.doc.paragraphs().len() && y < h {
+            if let Some(list) = &self.list {
+                // The book's name, the filter with a caret, then a page of rows.
+                let mut y = MARGIN;
+                let (title, th) = self.layouts.title(&list.book_name())?;
+                rt.DrawTextLayout(at(y), &title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                y += th + LINE;
+                let (query, qw) = self.layouts.line(&list.query, false)?;
+                rt.DrawTextLayout(at(y), &query, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                let (left, top) = (snap(x + qw), snap(y + LINE * 0.8 - FONT_SIZE * 0.95));
+                let bar =
+                    D2D_RECT_F { left, top, right: left + 2.0 / px, bottom: top + FONT_SIZE * 1.2 };
+                rt.FillRectangle(&bar, &brush);
+                y += 2.0 * LINE;
+                let rows = (((h - MARGIN - y) / LINE) as usize).max(1);
+                for (k, e) in
+                    list.shown().iter().enumerate().skip(list.index / rows * rows).take(rows)
+                {
+                    if k == list.index {
+                        let (l, r) = (x - LINE / 2.0, x + self.layouts.width() + LINE / 2.0);
+                        let rc = D2D_RECT_F {
+                            left: snap(l),
+                            top: snap(y),
+                            right: snap(r),
+                            bottom: snap(y + LINE),
+                        };
+                        rt.FillRectangle(&rc, &mark);
+                    }
+                    let (l, _) = self.layouts.line(&e.label, matches!(e.item, Item::Book(_)))?;
+                    rt.DrawTextLayout(at(y), &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                    y += LINE;
+                }
+            }
+            while self.list.is_none() && i < self.doc.paragraphs().len() && y < h {
                 if let Some((title, _)) = self.heading.as_ref().filter(|_| i == 0) {
                     rt.DrawTextLayout(at(y), title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                 }
@@ -737,8 +870,9 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
 
 /// The chapter named on the command line, its title and where it saves. A
 /// file that exists but can't be read opens empty and is never saved over.
-fn load() -> (String, Document, Option<PathBuf>) {
-    let path = std::env::args_os().nth(1).map(PathBuf::from);
+fn read(path: Option<PathBuf>) -> (String, Document, Option<PathBuf>) {
+    // Absolute, so the list finds the book of a relative command-line path.
+    let path = path.map(|p| std::path::absolute(&p).unwrap_or(p));
     let name = path.as_ref().and_then(|p| p.file_name()).map(|s| s.to_string_lossy());
     let title = name
         .as_deref()
@@ -751,6 +885,12 @@ fn load() -> (String, Document, Option<PathBuf>) {
         _ => (String::new(), None),
     };
     (title, chapter::from_markdown(&text), path)
+}
+
+/// `%APPDATA%\\Novelist\\library`, where the books are.
+fn library() -> PathBuf {
+    std::env::var_os("APPDATA")
+        .map_or(PathBuf::new(), |a| PathBuf::from(a).join("Novelist").join("library"))
 }
 
 /// Starts today's backup of `%APPDATA%\Novelist\library` on its own thread;
@@ -815,7 +955,7 @@ fn main() -> Result<()> {
             None,
         )?;
         backup();
-        let (title, doc, path) = load();
+        let (title, doc, path) = read(std::env::args_os().nth(1).map(PathBuf::from));
         let saved = chapter::to_markdown(&doc);
         APP.with(|a| {
             *a.borrow_mut() = Some(App {
@@ -839,6 +979,7 @@ fn main() -> Result<()> {
                 path,
                 saved,
                 saver: Saver::default(),
+                list: None,
             })
         });
         // Sends WM_SIZE, which lays out the page.
@@ -876,7 +1017,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         WM_CHAR => with_app(|a| a.char(wparam.0 as u16)),
         WM_LBUTTONDOWN => {
             finish(hwnd);
-            with_app(|a| a.press(lparam))
+            with_app(|a| _ = a.list.is_none().then(|| a.press(lparam)))
         }
         WM_MOUSEMOVE => with_app(|a| a.mouse_move(lparam)),
         WM_LBUTTONUP | WM_CAPTURECHANGED => with_app(App::release),

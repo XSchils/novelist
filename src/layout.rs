@@ -61,6 +61,28 @@ impl Layouts {
         }
     }
 
+    /// Another chapter opened: drops every layout.
+    pub fn clear(&mut self) {
+        self.cache.clear();
+    }
+
+    /// One unwrapped line at the column width, italic for `italic`. Returns
+    /// it and the width of its text.
+    pub fn line(&self, text: &str, italic: bool) -> Result<(IDWriteTextLayout, f32)> {
+        let text: Vec<u16> = text.encode_utf16().collect();
+        unsafe {
+            let l = self.dw.CreateTextLayout(&text, &self.format, self.width, LINE)?;
+            l.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+            if italic {
+                let all = DWRITE_TEXT_RANGE { startPosition: 0, length: text.len() as u32 };
+                l.SetFontStyle(DWRITE_FONT_STYLE_ITALIC, all)?;
+            }
+            let mut m = DWRITE_TEXT_METRICS::default();
+            l.GetMetrics(&mut m)?;
+            Ok((l, m.widthIncludingTrailingWhitespace))
+        }
+    }
+
     /// Paragraphs `old` were replaced by `count` others: drops their layouts.
     pub fn replace(&mut self, old: std::ops::Range<usize>, count: usize) {
         if old.start < self.cache.len() {
