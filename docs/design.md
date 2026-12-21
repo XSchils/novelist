@@ -172,6 +172,12 @@ needs a reason tied to goal 1.
   every second, and once more on close, which waits for the queued saves.
   A chapter file that exists but can't be read opens empty and is never
   saved over, so a read error can't turn into lost text.
+- `%APPDATA%\Novelist\state.txt` holds the open chapter's path, caret and
+  scroll anchor, written through the saver on focus loss and close. Launch
+  opens that chapter (when no file is named on the command line and it
+  still exists) on the same spot, pulled back inside the text if the file
+  was edited elsewhere. The book is the chapter's folder, so an empty page
+  remembers nothing.
 - Backups: on the first launch each day, the library is copied to
   `%APPDATA%\Novelist\backups\YYYY-MM-DD\`. The newest 10 are kept.
   The copy goes to a `.tmp` folder that is renamed when done, so a copy

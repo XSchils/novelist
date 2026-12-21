@@ -14,6 +14,7 @@ use novelist::layout::{FONT_SIZE, LINE, Layouts};
 use novelist::library::{Ask, Item, Moves, Picker};
 use novelist::save::Saver;
 use novelist::scroll::{GAP, Scroll};
+use novelist::state::Spot;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
@@ -555,6 +556,15 @@ impl App {
         }
     }
 
+    /// Queues the open chapter, caret and scroll position for the next launch.
+    fn remember(&self) {
+        let Some(path) = self.path.clone() else { return };
+        let spot = Spot { path, caret: self.sel.caret, scroll: self.scroll };
+        let file = state_file();
+        file.parent().map(std::fs::create_dir_all);
+        self.saver.save(file, spot.to_text());
+    }
+
     /// Puts the selection on the clipboard as plain text. False when there is
     /// none or the clipboard is busy, so Ctrl+X then deletes nothing.
     fn copy(&self) -> bool {
@@ -965,10 +975,19 @@ fn title(path: &Path) -> String {
     name.as_deref().and_then(chapter::parse_file_name).map_or("Untitled", |c| c.1).to_owned()
 }
 
+/// `%APPDATA%\\Novelist`, where the app keeps everything.
+fn appdata() -> PathBuf {
+    std::env::var_os("APPDATA").map_or(PathBuf::new(), |a| PathBuf::from(a).join("Novelist"))
+}
+
 /// `%APPDATA%\\Novelist\\library`, where the books are.
 fn library() -> PathBuf {
-    std::env::var_os("APPDATA")
-        .map_or(PathBuf::new(), |a| PathBuf::from(a).join("Novelist").join("library"))
+    appdata().join("library")
+}
+
+/// Where [`App::remember`] keeps the spot the app reopens on.
+fn state_file() -> PathBuf {
+    appdata().join("state.txt")
 }
 
 /// Starts today's backup of `%APPDATA%\Novelist\library` on its own thread;
@@ -1033,7 +1052,13 @@ fn main() -> Result<()> {
             None,
         )?;
         backup();
-        let (title, doc, path) = read(std::env::args_os().nth(1).map(PathBuf::from));
+        // The chapter on the command line, or else the one open last time if
+        // it still exists; the caret and scroll come back when it is the same.
+        let spot = std::fs::read_to_string(state_file()).ok().and_then(|s| Spot::parse(&s));
+        let open = std::env::args_os().nth(1).map(PathBuf::from);
+        let open = open.or_else(|| spot.as_ref().map(|s| s.path.clone()).filter(|p| p.exists()));
+        let (title, doc, path) = read(open);
+        let spot = spot.filter(|s| Some(&s.path) == path.as_ref()).map(|s| s.fit(&doc));
         let saved = chapter::to_markdown(&doc);
         APP.with(|a| {
             *a.borrow_mut() = Some(App {
@@ -1042,8 +1067,8 @@ fn main() -> Result<()> {
                 rt: None,
                 doc,
                 layouts,
-                scroll: Scroll::default(),
-                sel: Selection::default(),
+                scroll: spot.as_ref().map_or_else(Scroll::default, |s| s.scroll),
+                sel: spot.map_or_else(Selection::default, |s| Selection::at(s.caret)),
                 history: History::default(),
                 drag: None,
                 surrogate: 0,
@@ -1077,7 +1102,7 @@ fn main() -> Result<()> {
 extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let handled = match msg {
         WM_DESTROY => {
-            with_app(App::save);
+            with_app(|a| (a.save(), a.remember()));
             unsafe { PostQuitMessage(0) };
             Some(())
         }
@@ -1101,7 +1126,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         WM_LBUTTONUP | WM_CAPTURECHANGED => with_app(App::release),
         WM_KILLFOCUS => {
             finish(hwnd);
-            with_app(App::save);
+            with_app(|a| (a.save(), a.remember()));
             Some(())
         }
         // The app draws the composition itself, not the IME's own window.
