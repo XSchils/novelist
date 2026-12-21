@@ -57,9 +57,7 @@ impl Layouts {
             l.SetFontSize(TITLE_SIZE, all)?;
             l.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, TITLE_SIZE * 1.25, TITLE_SIZE)?;
             l.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
-            let mut m = DWRITE_TEXT_METRICS::default();
-            l.GetMetrics(&mut m)?;
-            Ok((l, m.height))
+            measured(l)
         }
     }
 
@@ -108,8 +106,13 @@ fn build(
             at += r.len;
             start += length;
         }
-        let mut m = DWRITE_TEXT_METRICS::default();
-        l.GetMetrics(&mut m)?;
-        Ok((l, m.height))
+        measured(l)
     }
+}
+
+/// The layout with its height.
+fn measured(l: IDWriteTextLayout) -> Result<(IDWriteTextLayout, f32)> {
+    let mut m = DWRITE_TEXT_METRICS::default();
+    unsafe { l.GetMetrics(&mut m)? };
+    Ok((l, m.height))
 }

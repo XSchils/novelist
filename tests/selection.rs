@@ -161,3 +161,17 @@ fn typing_takes_the_style_before_it() {
     assert_eq!(p.style_at(5), Style::default());
     assert_eq!(p.runs()[0].len, 4);
 }
+
+#[test]
+fn replace_as_types_in_the_given_style() {
+    use novelist::document::Style;
+    let bold = Style { bold: true, italic: false };
+    let mut doc = Document::from_paragraphs(vec![Paragraph::new("ab")]);
+    let mut s = Selection::at(Caret::at(Pos::new(0, 1)));
+    assert_eq!(s.style(&doc), Style::default());
+    s.replace_as("X", bold, &mut doc);
+    assert_eq!(s.style(&doc), bold);
+    s.replace("Y", &mut doc);
+    assert_eq!(doc.paragraphs()[0].text(), "aXYb");
+    assert_eq!(doc.paragraphs()[0].style_at(3), bold);
+}

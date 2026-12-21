@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::time::Instant;
 
 use novelist::caret::{Caret, Move, Selection, Unit, around, highlight};
-use novelist::document::{Document, Paragraph, Pos, clean_paste};
+use novelist::document::{Document, Format, Paragraph, Pos, Style, clean_paste};
 use novelist::history::{Group, History};
 use novelist::ime::Composition;
 use novelist::layout::{FONT_SIZE, LINE, Layouts};
@@ -67,6 +67,8 @@ struct App {
     heading: Option<(IDWriteTextLayout, f32)>,
     /// The IME composition being typed, shown inline.
     ime: Option<Composition>,
+    /// Ctrl+B/I at a caret: the style typed next there.
+    typing: Option<(Pos, Style)>,
 }
 
 impl App {
@@ -84,10 +86,7 @@ impl App {
 
     /// Space above paragraph `i`'s text inside its block: the title's, for paragraph 0.
     fn head(&self, i: usize) -> f32 {
-        match &self.heading {
-            Some((_, h)) if i == 0 => *h,
-            _ => 0.0,
-        }
+        self.heading.as_ref().filter(|_| i == 0).map_or(0.0, |h| h.1)
     }
 
     /// Paragraph `i`'s height with the title, without the gap below.
@@ -133,12 +132,9 @@ impl App {
                 SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
             );
         }
-        let step = if lines == u32::MAX {
-            // WHEEL_PAGESCROLL: one screen per notch.
-            self.view().1 - 2.0 * MARGIN
-        } else {
-            lines as f32 * LINE
-        };
+        // WHEEL_PAGESCROLL (u32::MAX): one screen per notch.
+        let step =
+            if lines == u32::MAX { self.view().1 - 2.0 * MARGIN } else { lines as f32 * LINE };
         let idle = self.pending == 0.0;
         self.pending -= notches * step;
         if idle {
@@ -156,15 +152,13 @@ impl App {
         let moved = self.scroll_by(step);
         self.pending = if moved == step { self.pending - step } else { 0.0 };
         if self.pending == 0.0 {
-            unsafe {
-                let _ = KillTimer(Some(self.hwnd), SCROLL_TIMER);
-            }
+            unsafe { _ = KillTimer(Some(self.hwnd), SCROLL_TIMER) };
         }
         self.invalidate();
     }
 
-    /// Handles a navigation key, with Shift extending the selection, Ctrl+A
-    /// undo/redo and the clipboard; false for any other key.
+    /// Handles a navigation key, with Shift extending the selection, Ctrl+A,
+    /// undo/redo, the clipboard and formatting; false for any other key.
     fn key(&mut self, vk: VIRTUAL_KEY) -> bool {
         let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
         let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
@@ -196,6 +190,12 @@ impl App {
                     self.edit(&text, None);
                 }
             }
+            (VK_B, true) => self.format(Format::Bold),
+            (VK_I, true) => self.format(Format::Italic),
+            (VK_D, true) if shift => self.change(None, |doc, sel| {
+                sel.replace("", doc);
+                *sel = Selection::at(Caret::at(doc.insert_scene_break(sel.caret.pos)));
+            }),
             (VK_A, true) => {
                 self.sel = Selection::at(Caret::default());
                 self.sel.apply(Move::DocEnd, true, &self.doc, &mut self.layouts);
@@ -306,27 +306,48 @@ impl App {
 
     /// Delete or Backspace: removes the selection, or else up to where `mv` goes.
     fn erase(&mut self, mv: Move) {
-        let mut group = None;
-        if self.sel.range().0 == self.sel.range().1 {
+        let caret = self.sel.range().0 == self.sel.range().1;
+        if caret {
             self.sel.apply(mv, true, &self.doc, &mut self.layouts);
-            group = Some(Group::Deleting);
         }
-        self.edit("", group);
+        self.edit("", caret.then_some(Group::Deleting));
+    }
+
+    /// The style Ctrl+B/I set for the caret, if it hasn't moved since.
+    fn typing(&self) -> Option<Style> {
+        let (s, e) = self.sel.range();
+        self.typing.filter(|(p, _)| (s, e) == (*p, *p)).map(|(_, style)| style)
+    }
+
+    /// Ctrl+B/I: toggles `f` on the selection, or at a caret for what is typed next.
+    fn format(&mut self, f: Format) {
+        let (s, e) = self.sel.range();
+        if s == e {
+            let mut style = self.typing().unwrap_or(self.sel.style(&self.doc));
+            *f.of(&mut style) ^= true;
+            self.typing = Some((s, style));
+        } else {
+            self.change(None, |doc, _| doc.toggle_format(s, e, f));
+        }
     }
 
     /// Replaces the selection with `text` as an undo step that may join `group`.
     fn edit(&mut self, text: &str, group: Option<Group>) {
+        let typing = self.typing();
+        self.change(group, |doc, sel| {
+            let style = typing.unwrap_or(sel.style(doc));
+            sel.replace_as(text, style, doc);
+        });
+    }
+
+    /// Runs `edit` as an undo step that may join `group` (see `History::change`).
+    fn change(&mut self, group: Option<Group>, edit: impl FnOnce(&mut Document, &mut Selection)) {
         // A drag's start may no longer exist.
         self.release();
+        self.typing = None;
         let start = self.sel.range().0.para;
-        self.history.change(
-            &mut self.doc,
-            &mut self.layouts,
-            &mut self.sel,
-            group,
-            Instant::now(),
-            |doc, sel| sel.replace(text, doc),
-        );
+        let (doc, layouts, sel) = (&mut self.doc, &mut self.layouts, &mut self.sel);
+        self.history.change(doc, layouts, sel, group, Instant::now(), edit);
         self.settle(start);
     }
 
@@ -525,9 +546,7 @@ impl App {
     fn autoscroll(&mut self) {
         let v = self.edge();
         if self.drag.is_none() || v == 0.0 {
-            unsafe {
-                let _ = KillTimer(Some(self.hwnd), DRAG_TIMER);
-            }
+            unsafe { _ = KillTimer(Some(self.hwnd), DRAG_TIMER) };
             return;
         }
         self.scroll_by(v);
@@ -545,9 +564,7 @@ impl App {
     }
 
     fn invalidate(&self) {
-        unsafe {
-            let _ = InvalidateRect(Some(self.hwnd), None, false);
-        }
+        unsafe { _ = InvalidateRect(Some(self.hwnd), None, false) };
     }
 
     fn paint(&mut self) -> Result<()> {
@@ -776,6 +793,7 @@ fn main() -> Result<()> {
                 title,
                 heading: None,
                 ime: None,
+                typing: None,
             })
         });
         // Sends WM_SIZE, which lays out the page.
