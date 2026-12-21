@@ -45,8 +45,7 @@ impl Ed {
     }
 
     fn undo(&mut self) -> Option<usize> {
-        self.h
-            .undo(false, &mut self.doc, &mut self.l, &mut self.sel)
+        self.h.undo(false, &mut self.doc, &mut self.l, &mut self.sel)
     }
 
     fn redo(&mut self) -> Option<usize> {

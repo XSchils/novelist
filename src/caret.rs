@@ -166,17 +166,13 @@ pub fn around(doc: &Document, unit: Unit, p: Pos) -> (Pos, Pos) {
     let c = match unit {
         Unit::Char => return (p, p),
         Unit::Para => return (Pos::new(p.para, 0), Pos::new(p.para, text.len())),
-        Unit::Word => [after, before]
-            .into_iter()
-            .flatten()
-            .find(|&c| class(c) == 1)
-            .or(after.or(before)),
+        Unit::Word => {
+            [after, before].into_iter().flatten().find(|&c| class(c) == 1).or(after.or(before))
+        }
     };
     let Some(c) = c else { return (p, p) };
     let start = class_start(head, c).unwrap_or(p.offset);
-    let end = tail
-        .find(|ch| class(ch) != class(c))
-        .map_or(text.len(), |i| p.offset + i);
+    let end = tail.find(|ch| class(ch) != class(c)).map_or(text.len(), |i| p.offset + i);
     (Pos::new(p.para, start), Pos::new(p.para, end))
 }
 
@@ -261,12 +257,8 @@ pub fn highlight(
     let text = doc.paragraphs()[para].text();
     // A scene break's layout holds `* * *`, so take the length from the layout.
     let len: u32 = lines.iter().map(|m| m.length).sum();
-    let a = (s.para == para)
-        .then(|| to_u16(text, s.offset))
-        .unwrap_or(0);
-    let b = (e.para == para)
-        .then(|| to_u16(text, e.offset))
-        .unwrap_or(len);
+    let a = (s.para == para).then(|| to_u16(text, s.offset)).unwrap_or(0);
+    let b = (e.para == para).then(|| to_u16(text, e.offset)).unwrap_or(len);
     let mut v = Vec::new();
     if a < b {
         let mut n = 0;
@@ -274,10 +266,7 @@ pub fn highlight(
         let mut m = vec![DWRITE_HIT_TEST_METRICS::default(); n as usize];
         unsafe { l.HitTestTextRange(a, b - a, 0.0, 0.0, Some(&mut m), &mut n) }
             .expect("DirectWrite hit test");
-        v.extend(
-            m.iter()
-                .map(|m| [m.left, m.top, m.left + m.width, m.top + m.height]),
-        );
+        v.extend(m.iter().map(|m| [m.left, m.top, m.left + m.width, m.top + m.height]));
     }
     if e.para > para {
         let (mut x, mut y, mut m) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default());
@@ -319,10 +308,7 @@ pub(crate) fn to_byte(text: &str, u: u32) -> usize {
 // ponytail: steps by char, so a combining mark or emoji sequence takes several
 // presses; step by DirectWrite clusters (GetClusterMetrics) if that bites.
 fn left(doc: &Document, p: Pos) -> Pos {
-    match doc.paragraphs()[p.para].text()[..p.offset]
-        .char_indices()
-        .next_back()
-    {
+    match doc.paragraphs()[p.para].text()[..p.offset].char_indices().next_back() {
         Some((i, _)) => Pos::new(p.para, i),
         None if p.para > 0 => Pos::new(p.para - 1, doc.paragraphs()[p.para - 1].text().len()),
         None => p,
@@ -355,9 +341,7 @@ fn word_right(doc: &Document, p: Pos) -> Pos {
         return right(doc, p);
     };
     let skip = |from: usize, f: &dyn Fn(char) -> bool| {
-        text[from..]
-            .find(|ch| !f(ch))
-            .map_or(text.len(), |k| from + k)
+        text[from..].find(|ch| !f(ch)).map_or(text.len(), |k| from + k)
     };
     let word_end = skip(p.offset, &|ch| class(ch) == class(c));
     Pos::new(p.para, skip(word_end, &char::is_whitespace))
@@ -377,11 +361,7 @@ fn word_left(doc: &Document, p: Pos) -> Pos {
 
 /// Where the run of characters in `c`'s class that ends `head` starts.
 fn class_start(head: &str, c: char) -> Option<usize> {
-    head.char_indices()
-        .rev()
-        .take_while(|&(_, ch)| class(ch) == class(c))
-        .last()
-        .map(|(i, _)| i)
+    head.char_indices().rev().take_while(|&(_, ch)| class(ch) == class(c)).last().map(|(i, _)| i)
 }
 
 fn doc_end(doc: &Document) -> Pos {

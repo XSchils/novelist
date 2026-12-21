@@ -120,8 +120,7 @@ impl App {
     fn resize(&mut self) {
         // Rebuilt at the new size on the next paint.
         self.rt = None;
-        self.layouts
-            .set_width((self.view().0 - 2.0 * MARGIN).clamp(100.0, COLUMN));
+        self.layouts.set_width((self.view().0 - 2.0 * MARGIN).clamp(100.0, COLUMN));
         self.heading = Some(
             self.layouts
                 .title(&self.title)
@@ -215,8 +214,7 @@ impl App {
             }
             (VK_A, true) => {
                 self.sel = Selection::at(Caret::default());
-                self.sel
-                    .apply(Move::DocEnd, true, &self.doc, &mut self.layouts);
+                self.sel.apply(Move::DocEnd, true, &self.doc, &mut self.layouts);
                 self.invalidate();
             }
             _ => return false,
@@ -250,10 +248,8 @@ impl App {
         unsafe {
             let himc = ImmGetContext(self.hwnd);
             if flags & GCS_RESULTSTR.0 != 0 {
-                let text: String = ime_text(himc, GCS_RESULTSTR)
-                    .chars()
-                    .filter(|c| !c.is_control())
-                    .collect();
+                let text: String =
+                    ime_text(himc, GCS_RESULTSTR).chars().filter(|c| !c.is_control()).collect();
                 self.end_composition();
                 if !text.is_empty() {
                     self.edit(&text, Some(Group::Typing));
@@ -367,13 +363,8 @@ impl App {
         if s == e {
             return false;
         }
-        let text: Vec<u16> = self
-            .doc
-            .text(s, e)
-            .replace('\n', "\r\n")
-            .encode_utf16()
-            .chain([0])
-            .collect();
+        let text: Vec<u16> =
+            self.doc.text(s, e).replace('\n', "\r\n").encode_utf16().chain([0]).collect();
         unsafe {
             if OpenClipboard(Some(self.hwnd)).is_err() {
                 return false;
@@ -690,12 +681,7 @@ unsafe fn ime_bytes(himc: HIMC, kind: IME_COMPOSITION_STRING) -> Vec<u8> {
 
 unsafe fn ime_text(himc: HIMC, kind: IME_COMPOSITION_STRING) -> String {
     let bytes = unsafe { ime_bytes(himc, kind) };
-    let units: Vec<u16> = bytes
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|&b| u16::from_le_bytes(b))
-        .collect();
+    let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|&b| u16::from_le_bytes(b)).collect();
     String::from_utf16_lossy(&units)
 }
 
@@ -750,9 +736,7 @@ fn load() -> (String, Document) {
         .and_then(|p| p.file_stem())
         .map(|s| s.to_string_lossy())
         .map_or("Untitled".into(), |s| {
-            s.trim_start_matches(|c: char| c.is_ascii_digit())
-                .trim_start()
-                .to_owned()
+            s.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start().to_owned()
         });
     let text = path
         .and_then(|p| std::fs::read_to_string(p).ok())
@@ -888,9 +872,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         // VK_PROCESSKEY is a key the IME took.
         WM_KEYDOWN if wparam.0 != VK_PROCESSKEY.0 as usize => {
             finish(hwnd);
-            with_app(|a| a.key(VIRTUAL_KEY(wparam.0 as u16)))
-                .unwrap_or(false)
-                .then_some(())
+            with_app(|a| a.key(VIRTUAL_KEY(wparam.0 as u16))).unwrap_or(false).then_some(())
         }
         WM_DPICHANGED | WM_DISPLAYCHANGE => {
             // The render target is rebuilt at the new DPI on the next paint.

@@ -1,0 +1,2 @@
+# Compact chains: a method chain stays on one line up to the full line width.
+chain_width = 100

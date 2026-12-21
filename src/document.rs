@@ -219,10 +219,7 @@ impl Document {
     /// Panics on a position outside the document or inside a UTF-8 character:
     /// that is a caller bug, and silently clamping would corrupt text.
     fn check(&self, pos: Pos) {
-        let ok = self
-            .paras
-            .get(pos.para)
-            .is_some_and(|p| p.text.is_char_boundary(pos.offset));
+        let ok = self.paras.get(pos.para).is_some_and(|p| p.text.is_char_boundary(pos.offset));
         assert!(ok, "invalid position {pos:?}");
     }
 
@@ -320,9 +317,7 @@ impl Document {
         self.check(end);
         assert!(start <= end, "format range reversed: {start:?}..{end:?}");
         let ranges: Vec<_> = self.spans(start, end).collect();
-        let on = !ranges
-            .iter()
-            .all(|(i, r)| self.paras[*i].all_have(r.clone(), f));
+        let on = !ranges.iter().all(|(i, r)| self.paras[*i].all_have(r.clone(), f));
         for (i, r) in ranges {
             self.paras[i].set_format(r, f, on);
         }
@@ -347,10 +342,6 @@ pub fn clean_paste(s: &str) -> String {
     let lines: Vec<&str> = s.split('\n').filter(|l| !l.trim().is_empty()).collect();
     match lines[..] {
         [one] => one.to_string(),
-        _ => lines
-            .iter()
-            .map(|l| l.trim())
-            .collect::<Vec<_>>()
-            .join("\n"),
+        _ => lines.iter().map(|l| l.trim()).collect::<Vec<_>>().join("\n"),
     }
 }

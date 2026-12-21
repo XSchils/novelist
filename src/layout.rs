@@ -57,9 +57,7 @@ impl Layouts {
     pub fn title(&self, text: &str) -> Result<(IDWriteTextLayout, f32)> {
         let text: Vec<u16> = text.encode_utf16().collect();
         unsafe {
-            let l = self
-                .dw
-                .CreateTextLayout(&text, &self.format, self.width, f32::MAX)?;
+            let l = self.dw.CreateTextLayout(&text, &self.format, self.width, f32::MAX)?;
             let all = DWRITE_TEXT_RANGE {
                 startPosition: 0,
                 length: text.len() as u32,
@@ -81,8 +79,7 @@ impl Layouts {
     pub fn replace(&mut self, old: std::ops::Range<usize>, count: usize) {
         if old.start < self.cache.len() {
             let end = old.end.min(self.cache.len());
-            self.cache
-                .splice(old.start..end, std::iter::repeat_n(None, count));
+            self.cache.splice(old.start..end, std::iter::repeat_n(None, count));
         }
     }
 
@@ -103,9 +100,7 @@ fn build(
     p: &Paragraph,
 ) -> Result<(IDWriteTextLayout, f32)> {
     let scene = p.kind() == Kind::SceneBreak;
-    let text: Vec<u16> = if scene { "* * *" } else { p.text() }
-        .encode_utf16()
-        .collect();
+    let text: Vec<u16> = if scene { "* * *" } else { p.text() }.encode_utf16().collect();
     unsafe {
         let l = dw.CreateTextLayout(&text, format, width, f32::MAX)?;
         if scene {

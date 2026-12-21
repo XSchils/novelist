@@ -46,9 +46,7 @@ fn left_and_right_step_whole_characters() {
     let mut l = Layouts::new().unwrap();
     l.set_width(200.0);
     let mut c = Caret::default();
-    let offsets: Vec<_> = (0..3)
-        .map(|_| go(&mut c, Move::Right, &doc, &mut l).offset)
-        .collect();
+    let offsets: Vec<_> = (0..3).map(|_| go(&mut c, Move::Right, &doc, &mut l).offset).collect();
     assert_eq!(offsets, [2, 5, 9]);
     assert_eq!(go(&mut c, Move::Left, &doc, &mut l).offset, 5);
 }
@@ -60,17 +58,13 @@ fn word_moves_stop_at_word_starts_and_cross_paragraphs() {
     let mut l = Layouts::new().unwrap();
     l.set_width(400.0);
     let mut c = Caret::default();
-    let rights: Vec<_> = (0..7)
-        .map(|_| go(&mut c, Move::WordRight, &doc, &mut l))
-        .collect();
+    let rights: Vec<_> = (0..7).map(|_| go(&mut c, Move::WordRight, &doc, &mut l)).collect();
     let p = |o| Pos::new(0, o);
     assert_eq!(
         rights,
         [p(5), p(7), p(14), p(20), p(24), p(25), Pos::new(1, 0)]
     );
-    let lefts: Vec<_> = (0..7)
-        .map(|_| go(&mut c, Move::WordLeft, &doc, &mut l))
-        .collect();
+    let lefts: Vec<_> = (0..7).map(|_| go(&mut c, Move::WordLeft, &doc, &mut l)).collect();
     assert_eq!(lefts, [p(25), p(24), p(20), p(14), p(7), p(5), p(0)]);
 }
 
