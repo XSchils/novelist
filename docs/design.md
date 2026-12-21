@@ -25,8 +25,9 @@ over, and its data was discarded.
 - A chapter list overlay opens with one key, then jumps to a chapter or
   manages chapters and books.
 - Formatting is limited to bold, italic and scene break (`* * *`),
-  all from the keyboard. Whether bold and italic stay depends on the
-  Inkstone paste spike: if Inkstone strips them, the editor goes plain text.
+  all from the keyboard. The Inkstone paste spike (#4) showed bold, italic
+  and bold+italic survive a CF_HTML paste. Alignment does not, so the
+  scene break is the literal text `* * *` and needs no styling.
 - Autosave and daily backups run silently.
 - "Copy chapter" puts CF_HTML and plain text on the clipboard together.
 
