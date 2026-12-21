@@ -290,8 +290,8 @@ impl Document {
         self.check(end);
         assert!(start <= end, "text range reversed: {start:?}..{end:?}");
         let mut out = Vec::new();
-        for i in start.para..=end.para {
-            let p = &self.paras[i];
+        let range = start.para..=end.para;
+        for (i, p) in range.clone().zip(&self.paras[range]) {
             out.push(match p.kind {
                 // At the range's end only its start is in, which holds nothing.
                 Kind::SceneBreak if i < end.para => "* * *",
