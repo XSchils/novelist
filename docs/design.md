@@ -75,6 +75,13 @@ needs a reason tied to goal 1.
   pixels, and lines use uniform spacing so a fallback font (CJK, say) can't
   make one line taller. Measured on a 10k-word chapter at 1920x991, 120 dpi
   (#7): a scroll frame takes 4.5 ms median and under 10 ms at p95.
+- **Caret:** a position plus an "upstream" flag, so at a wrap point it can
+  sit at the end of the line above (after End) instead of the start of the
+  next. Home/End, Up/Down and PgUp/PgDn work on visual lines by hit-testing
+  the paragraph's layout; Up/Down keep aiming for the x they started from.
+  The caret is steady, not blinking: a blink timer would break the 0% idle
+  CPU budget. Moves that leave the caret off screen scroll just enough to
+  show it, or centre it after a jump of more than a few screens.
 - **IME:** IMM32 first. Move to TSF only if IMM32 falls short.
 - **Rendering is event-driven:** nothing redraws without input, so idle
   CPU is 0%.

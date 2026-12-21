@@ -1,0 +1,100 @@
+//! One cached DirectWrite layout per paragraph, rebuilt only when the column
+//! width changes.
+
+use crate::document::{Document, Kind, Paragraph};
+use windows::Win32::Graphics::DirectWrite::*;
+use windows::core::{Result, w};
+
+pub const FONT_SIZE: f32 = 20.0;
+/// Height of every line, in DIPs.
+pub const LINE: f32 = FONT_SIZE * 1.5;
+
+pub struct Layouts {
+    dw: IDWriteFactory,
+    format: IDWriteTextFormat,
+    width: f32,
+    cache: Vec<Option<(IDWriteTextLayout, f32)>>,
+}
+
+impl Layouts {
+    pub fn new() -> Result<Self> {
+        unsafe {
+            let dw: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
+            let format = dw.CreateTextFormat(
+                w!("Georgia"),
+                None,
+                DWRITE_FONT_WEIGHT_NORMAL,
+                DWRITE_FONT_STYLE_NORMAL,
+                DWRITE_FONT_STRETCH_NORMAL,
+                FONT_SIZE,
+                w!("en-us"),
+            )?;
+            // Uniform, so a fallback font (say for 漢字) can't make one line taller.
+            format.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, LINE, LINE * 0.8)?;
+            Ok(Self {
+                dw,
+                format,
+                width: 0.0,
+                cache: Vec::new(),
+            })
+        }
+    }
+
+    pub fn width(&self) -> f32 {
+        self.width
+    }
+
+    pub fn set_width(&mut self, width: f32) {
+        if width != self.width {
+            self.width = width;
+            self.cache.clear();
+        }
+    }
+
+    /// Paragraph `i`'s layout and height.
+    pub fn get(&mut self, doc: &Document, i: usize) -> &(IDWriteTextLayout, f32) {
+        self.cache.resize(doc.paragraphs().len(), None);
+        let (dw, format, width) = (&self.dw, &self.format, self.width);
+        self.cache[i].get_or_insert_with(|| {
+            build(dw, format, width, &doc.paragraphs()[i]).expect("DirectWrite layout")
+        })
+    }
+}
+
+fn build(
+    dw: &IDWriteFactory,
+    format: &IDWriteTextFormat,
+    width: f32,
+    p: &Paragraph,
+) -> Result<(IDWriteTextLayout, f32)> {
+    let scene = p.kind() == Kind::SceneBreak;
+    let text: Vec<u16> = if scene { "* * *" } else { p.text() }
+        .encode_utf16()
+        .collect();
+    unsafe {
+        let l = dw.CreateTextLayout(&text, format, width, f32::MAX)?;
+        if scene {
+            l.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
+        }
+        // Runs are in bytes; DirectWrite ranges are in UTF-16 units.
+        let (mut at, mut start) = (0, 0);
+        for r in p.runs() {
+            let length = p.text()[at..at + r.len].encode_utf16().count() as u32;
+            let range = DWRITE_TEXT_RANGE {
+                startPosition: start,
+                length,
+            };
+            if r.style.bold {
+                l.SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, range)?;
+            }
+            if r.style.italic {
+                l.SetFontStyle(DWRITE_FONT_STYLE_ITALIC, range)?;
+            }
+            at += r.len;
+            start += length;
+        }
+        let mut m = DWRITE_TEXT_METRICS::default();
+        l.GetMetrics(&mut m)?;
+        Ok((l, m.height))
+    }
+}
