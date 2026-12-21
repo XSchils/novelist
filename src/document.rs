@@ -207,6 +207,12 @@ impl Document {
         assert!(ok, "invalid position {pos:?}");
     }
 
+    fn check_range(&self, start: Pos, end: Pos) {
+        self.check(start);
+        self.check(end);
+        assert!(start <= end, "range reversed: {start:?}..{end:?}");
+    }
+
     /// Replaces paragraphs `range` with `paras` and returns the old ones.
     /// Keeps at least one paragraph, so `paras` can't be empty.
     pub fn splice(&mut self, range: Range<usize>, paras: Vec<Paragraph>) -> Vec<Paragraph> {
@@ -263,9 +269,7 @@ impl Document {
 
     /// Deletes `start..end`, merging the end paragraph into the start one. Returns `start`.
     pub fn delete(&mut self, start: Pos, end: Pos) -> Pos {
-        self.check(start);
-        self.check(end);
-        assert!(start <= end, "delete range reversed: {start:?}..{end:?}");
+        self.check_range(start, end);
         if start.para == end.para {
             self.paras[start.para].remove(start.offset..end.offset);
             return start;
@@ -289,9 +293,7 @@ impl Document {
     /// The plain text of `start..end` with `\n` between paragraphs; a scene
     /// break inside it copies as `* * *`.
     pub fn text(&self, start: Pos, end: Pos) -> String {
-        self.check(start);
-        self.check(end);
-        assert!(start <= end, "text range reversed: {start:?}..{end:?}");
+        self.check_range(start, end);
         self.spans(start, end)
             .map(|(i, r)| match self.paras[i].kind {
                 // At the range's end only its start is in, which holds nothing.
@@ -304,9 +306,7 @@ impl Document {
 
     /// Turns `f` off if all of `start..end` has it, otherwise on for all of it.
     pub fn toggle_format(&mut self, start: Pos, end: Pos, f: Format) {
-        self.check(start);
-        self.check(end);
-        assert!(start <= end, "format range reversed: {start:?}..{end:?}");
+        self.check_range(start, end);
         let ranges: Vec<_> = self.spans(start, end).collect();
         let on = !ranges.iter().all(|(i, r)| self.paras[*i].all_have(r.clone(), f));
         for (i, r) in ranges {

@@ -36,10 +36,9 @@ impl Scroll {
             below += block(i);
             i += 1;
         }
-        if below < view / 2.0 {
-            self.offset -= view / 2.0 - below;
-            moved -= view / 2.0 - below;
-        }
+        let short = (view / 2.0 - below).max(0.0);
+        self.offset -= short;
+        moved -= short;
         while self.offset < 0.0 && self.para > 0 {
             self.para -= 1;
             self.offset += block(self.para);
