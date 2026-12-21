@@ -11,6 +11,15 @@ pub enum Item {
     Book(PathBuf),
 }
 
+impl Item {
+    pub fn chapter(&self) -> Option<&Path> {
+        match self {
+            Item::Chapter(p) => Some(p),
+            Item::Book(_) => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
     pub label: String,
@@ -99,6 +108,20 @@ pub fn new_book(library: &Path, name: &str) -> io::Result<PathBuf> {
     Ok(path)
 }
 
+/// Swaps the numbers of chapters `a` and `b`, returning their new paths.
+/// It goes through a temporary name, so two chapters with one title swap too.
+pub fn swap(a: &Path, b: &Path) -> io::Result<(PathBuf, PathBuf)> {
+    let not = || refuse("Not a chapter");
+    let ((na, ta), (nb, tb)) = (parse_path(a).ok_or_else(not)?, parse_path(b).ok_or_else(not)?);
+    let (a2, b2) = (a.with_file_name(file_name(nb, ta)?), b.with_file_name(file_name(na, tb)?));
+    let tmp = a.with_extension("md.move");
+    rename(a, &tmp)?;
+    rename(b, &b2)
+        .and_then(|()| rename(&tmp, &a2).inspect_err(|_| _ = std::fs::rename(&b2, b)))
+        .inspect_err(|_| _ = std::fs::rename(&tmp, a))?;
+    Ok((a2, b2))
+}
+
 /// An action in the list waiting for a name typed, or for Enter.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Ask {
@@ -182,10 +205,7 @@ impl Picker {
 
     /// The highlighted row's chapter, if it is one.
     pub fn chapter(&self) -> Option<PathBuf> {
-        match &self.shown().get(self.index)?.item {
-            Item::Chapter(p) => Some(p.clone()),
-            Item::Book(_) => None,
-        }
+        self.shown().get(self.index)?.item.chapter().map(PathBuf::from)
     }
 
     /// Asks for a name (a chapter's own title to rename it), or for Enter
@@ -218,6 +238,18 @@ impl Picker {
             }
             None => Ok(Default::default()),
         }
+    }
+
+    /// Ctrl+Up/Down: swaps the highlighted chapter's number with the
+    /// chapter `by` places away in the book, so the two trade places.
+    pub fn shift(&mut self, by: isize) -> io::Result<Moves> {
+        let Some(a) = self.chapter() else { return Ok(Vec::new()) };
+        let i = self.entries.iter().position(|e| e.item.chapter() == Some(&a));
+        let next = i.and_then(|i| self.entries.get(i.checked_add_signed(by)?)?.item.chapter());
+        let Some(b) = next.map(PathBuf::from) else { return Ok(Vec::new()) };
+        let (a2, b2) = swap(&a, &b)?;
+        *self = Self::new(std::mem::take(&mut self.library), self.book.take(), Some(&a2));
+        Ok(vec![(a, Some(a2)), (b, Some(b2))])
     }
 
     /// Enter: a chapter's path to open, or for a book shows its chapters in

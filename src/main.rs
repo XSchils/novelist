@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 use std::cell::RefCell;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -158,7 +159,8 @@ impl App {
 
     /// A key while the list is open: arrows move, Esc and Ctrl+O close, and
     /// Ctrl+N and Ctrl+Shift+N ask for a new chapter's or book's name, F2
-    /// for the highlighted chapter's new title. Esc drops a question.
+    /// for the highlighted chapter's new title, and Ctrl+Up/Down move it.
+    /// Esc drops a question.
     fn list_key(&mut self, vk: VIRTUAL_KEY, ctrl: bool, shift: bool) -> bool {
         let page = ((self.view().1 - 2.0 * MARGIN) / LINE) as isize;
         let Some(list) = &mut self.list else { return false };
@@ -170,6 +172,8 @@ impl App {
             (VK_N, true) if shift => list.ask(Ask::NewBook),
             (VK_N, true) if list.book.is_some() => list.ask(Ask::NewChapter),
             (VK_F2, _) => _ = list.chapter().map(|p| list.ask(Ask::Rename(p))),
+            (VK_UP, true) => return self.act(|l| l.shift(-1).map(|m| (m, None))),
+            (VK_DOWN, true) => return self.act(|l| l.shift(1).map(|m| (m, None))),
             (VK_UP, _) => list.step(-1),
             (VK_DOWN, _) => list.step(1),
             (VK_PRIOR, _) => list.step(-page),
@@ -192,7 +196,10 @@ impl App {
         let asking = list.ask.is_some();
         let mut s = if asking { list.name.clone() } else { list.query.clone() };
         match text {
-            "\r" if asking => return self.answer(),
+            "\r" if asking => {
+                self.act(Picker::answer);
+                return;
+            }
             "\r" => {
                 if let Some(path) = list.choose() {
                     self.list = None;
@@ -213,12 +220,12 @@ impl App {
         self.invalidate();
     }
 
-    /// Enter on the list's question: does it, then opens the chapter it
-    /// made or shows why it failed.
-    fn answer(&mut self) {
+    /// Does an action on the list's files, then opens the chapter it made or
+    /// shows why it failed.
+    fn act(&mut self, f: impl FnOnce(&mut Picker) -> io::Result<(Moves, Option<PathBuf>)>) -> bool {
         self.flush();
-        let Some(list) = &mut self.list else { return };
-        let done = list.answer();
+        let Some(list) = &mut self.list else { return false };
+        let done = f(list);
         if let Ok((moves, _)) = &done {
             self.follow(moves);
         }
@@ -234,6 +241,7 @@ impl App {
             Err(e) => self.list.as_mut().unwrap().error = Some(e.to_string()),
         }
         self.invalidate();
+        true
     }
 
     /// Saves now and waits for every queued save, so none lands on a file

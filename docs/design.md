@@ -40,7 +40,10 @@ over, and its data was discarded.
   F2 renames the highlighted chapter's file, keeping its number; it
   starts from the old title. Before a file is renamed the queued saves
   are written and waited for, so none recreates the old name, and the
-  open chapter follows its file.
+  open chapter follows its file. Ctrl+Up/Down move the highlighted
+  chapter by swapping its number with the neighbour's, through a
+  temporary name so two chapters of one title can swap. No rename ever
+  replaces another file.
 - Formatting is limited to bold, italic and scene break (`* * *`),
   all from the keyboard. The Inkstone paste spike (#4) showed bold, italic
   and bold+italic survive a CF_HTML paste. Alignment does not, so the
