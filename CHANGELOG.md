@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Ctrl+N in the chapter list asks for a title and adds a new chapter after the last one, then opens it (#20).
 - Ctrl+O shows the book's chapters and the other books in place of the page; type to filter, use the arrows and Enter to open a chapter or switch book, and Esc to go back (#19).
 - On the first launch each day the library is silently copied to `%APPDATA%\Novelist\backups\YYYY-MM-DD\`; the newest 10 backups are kept (#18).
 - Chapters save themselves a second after you stop typing, and when the app loses focus or closes; a save never leaves a half-written file, even if the app is killed mid-write (#17).

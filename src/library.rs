@@ -1,7 +1,8 @@
 //! The chapter list: a book's chapters in order, then the library's other
 //! books, filtered by what is typed.
 
-use crate::chapter::parse_file_name;
+use crate::chapter::parse_path;
+use std::io;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -24,27 +25,57 @@ fn name(p: &Path) -> String {
     p.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned())
 }
 
+/// The chapter files of `book` with their numbers, in order.
+fn chapters(book: &Path) -> Vec<(usize, PathBuf)> {
+    let mut c: Vec<_> = listing(book).filter_map(|p| Some((parse_path(&p)?.0, p))).collect();
+    c.sort();
+    c
+}
+
 /// The chapters of `book` as `7  Rain` by their number, then every other
 /// folder in `library` by name.
 pub fn entries(library: &Path, book: Option<&Path>) -> Vec<Entry> {
-    let mut chapters: Vec<_> = book
-        .into_iter()
-        .flat_map(listing)
-        .filter_map(|p| {
-            let (n, title) = parse_file_name(p.file_name()?.to_str()?)?;
-            Some((n, format!("{n}  {title}"), p.clone()))
-        })
-        .collect();
-    chapters.sort();
+    let chapters = book.into_iter().flat_map(chapters).map(|(n, p)| Entry {
+        label: format!("{n}  {}", parse_path(&p).map_or("", |c| c.1)),
+        item: Item::Chapter(p),
+    });
     let mut books: Vec<_> =
         listing(library).filter(|p| p.is_dir() && Some(p.as_path()) != book).collect();
     books.sort();
-    let chapters =
-        chapters.into_iter().map(|(_, label, p)| Entry { label, item: Item::Chapter(p) });
     chapters
         .chain(books.into_iter().map(|p| Entry { label: name(&p), item: Item::Book(p) }))
         .collect()
 }
+
+fn refuse(msg: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, msg)
+}
+
+/// `name` trimmed, if Windows takes it as a file or folder name.
+fn valid(name: &str) -> io::Result<&str> {
+    let n = name.trim();
+    let bad = |c: char| c.is_control() || r#"<>:"/\|?*"#.contains(c);
+    (!n.is_empty() && !n.ends_with('.') && !n.contains(bad))
+        .then_some(n)
+        .ok_or_else(|| refuse(r#"A name can't be empty, end in a dot or hold < > : " / \ | ? *"#))
+}
+
+/// Makes an empty chapter titled `title` after the last one in `book`.
+pub fn new_chapter(book: &Path, title: &str) -> io::Result<PathBuf> {
+    let n = chapters(book).last().map_or(0, |c| c.0) + 1;
+    let path = book.join(format!("{n:03} {}.md", valid(title)?));
+    std::fs::File::create_new(&path)?;
+    Ok(path)
+}
+
+/// An action in the list waiting for a name typed, or for Enter.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Ask {
+    NewChapter,
+}
+
+/// Chapter files an action renamed (`Some`) or deleted (`None`).
+pub type Moves = Vec<(PathBuf, Option<PathBuf>)>;
 
 /// The open list: the book shown, the filter typed and the highlighted row.
 pub struct Picker {
@@ -54,6 +85,11 @@ pub struct Picker {
     pub query: String,
     /// Row in [`Picker::shown`].
     pub index: usize,
+    pub ask: Option<Ask>,
+    /// The name typed for [`Picker::ask`].
+    pub name: String,
+    /// Why the last action failed, until the next key.
+    pub error: Option<String>,
 }
 
 impl Picker {
@@ -64,7 +100,16 @@ impl Picker {
             .iter()
             .position(|e| current.is_some_and(|c| e.item == Item::Chapter(c.to_owned())))
             .unwrap_or(0);
-        Self { library, book, entries, query: String::new(), index }
+        Self {
+            library,
+            book,
+            entries,
+            query: String::new(),
+            index,
+            ask: None,
+            name: String::new(),
+            error: None,
+        }
     }
 
     pub fn book_name(&self) -> String {
@@ -88,6 +133,33 @@ impl Picker {
     pub fn step(&mut self, by: isize) {
         let last = self.shown().len().saturating_sub(1);
         self.index = self.index.saturating_add_signed(by).min(last);
+    }
+
+    /// The line under the book's name: an error, the question asked with
+    /// the name typed, or the filter.
+    pub fn line(&self) -> String {
+        match (&self.error, &self.ask) {
+            (Some(e), _) => e.clone(),
+            (_, Some(Ask::NewChapter)) => format!("New chapter: {}", self.name),
+            (_, None) => self.query.clone(),
+        }
+    }
+
+    /// Asks for a name, or for Enter to go ahead.
+    pub fn ask(&mut self, ask: Ask) {
+        (self.ask, self.name) = (Some(ask), String::new());
+    }
+
+    /// Enter on a question: does it, then returns the chapter files that
+    /// moved and a chapter to open. On an error the question stays.
+    pub fn answer(&mut self) -> io::Result<(Moves, Option<PathBuf>)> {
+        match self.ask.clone() {
+            Some(Ask::NewChapter) => {
+                let book = self.book.as_deref().ok_or_else(|| refuse("Make a book first"))?;
+                Ok((Vec::new(), Some(new_chapter(book, &self.name)?)))
+            }
+            None => Ok(Default::default()),
+        }
     }
 
     /// Enter: a chapter's path to open, or for a book shows its chapters in

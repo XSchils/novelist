@@ -32,6 +32,11 @@ over, and its data was discarded.
   chapters. It opens on the current chapter, so Ctrl+O, Down, Enter is
   the next chapter. The list is read from disk each time it opens, so
   files changed outside the app show up.
+  Managing happens in the same list, from the keyboard. An action that
+  needs a name asks for it on the filter line; Enter does it, Esc drops
+  the question, and a name Windows can't take (or one already used)
+  shows why in its place. Ctrl+N makes `NNN Title.md` after the last
+  chapter and opens it.
 - Formatting is limited to bold, italic and scene break (`* * *`),
   all from the keyboard. The Inkstone paste spike (#4) showed bold, italic
   and bold+italic survive a CF_HTML paste. Alignment does not, so the
