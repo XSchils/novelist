@@ -1,7 +1,7 @@
 #![windows_subsystem = "windows"]
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use novelist::caret::{Caret, Move, Selection, Unit, around, highlight};
@@ -10,7 +10,7 @@ use novelist::document::{Document, Format, Pos, Style, clean_paste};
 use novelist::history::{Group, History};
 use novelist::ime::Composition;
 use novelist::layout::{FONT_SIZE, LINE, Layouts};
-use novelist::library::{Ask, Item, Picker};
+use novelist::library::{Ask, Item, Moves, Picker};
 use novelist::save::Saver;
 use novelist::scroll::{GAP, Scroll};
 use windows::Win32::Foundation::*;
@@ -157,8 +157,8 @@ impl App {
     }
 
     /// A key while the list is open: arrows move, Esc and Ctrl+O close, and
-    /// Ctrl+N and Ctrl+Shift+N ask for a new chapter's or book's name. Esc
-    /// drops a question.
+    /// Ctrl+N and Ctrl+Shift+N ask for a new chapter's or book's name, F2
+    /// for the highlighted chapter's new title. Esc drops a question.
     fn list_key(&mut self, vk: VIRTUAL_KEY, ctrl: bool, shift: bool) -> bool {
         let page = ((self.view().1 - 2.0 * MARGIN) / LINE) as isize;
         let Some(list) = &mut self.list else { return false };
@@ -169,6 +169,7 @@ impl App {
             _ if list.ask.is_some() => return false,
             (VK_N, true) if shift => list.ask(Ask::NewBook),
             (VK_N, true) if list.book.is_some() => list.ask(Ask::NewChapter),
+            (VK_F2, _) => _ = list.chapter().map(|p| list.ask(Ask::Rename(p))),
             (VK_UP, _) => list.step(-1),
             (VK_DOWN, _) => list.step(1),
             (VK_PRIOR, _) => list.step(-page),
@@ -212,20 +213,43 @@ impl App {
         self.invalidate();
     }
 
-    /// Enter on the list's question: does it, shows why it failed, or opens
-    /// the chapter it made.
+    /// Enter on the list's question: does it, then opens the chapter it
+    /// made or shows why it failed.
     fn answer(&mut self) {
+        self.flush();
         let Some(list) = &mut self.list else { return };
-        match list.answer() {
-            Ok((_, open)) => {
-                if let Some(path) = open {
-                    self.list = None;
-                    self.open(path);
-                }
+        let done = list.answer();
+        if let Ok((moves, _)) = &done {
+            self.follow(moves);
+        }
+        // The saver retrying a failed save is gone, so write the chapter again.
+        self.saved.clear();
+        self.save();
+        match done {
+            Ok((_, Some(path))) => {
+                self.list = None;
+                self.open(path);
             }
-            Err(e) => list.error = Some(e.to_string()),
+            Ok(_) => {}
+            Err(e) => self.list.as_mut().unwrap().error = Some(e.to_string()),
         }
         self.invalidate();
+    }
+
+    /// Saves now and waits for every queued save, so none lands on a file
+    /// about to be renamed or deleted.
+    fn flush(&mut self) {
+        self.save();
+        self.saver = Saver::default();
+    }
+
+    /// Keeps the open chapter on its file through renames.
+    fn follow(&mut self, moves: &Moves) {
+        if let Some((_, Some(to))) = moves.iter().find(|(from, _)| self.path.as_ref() == Some(from))
+        {
+            (self.title, self.path) = (title(to), Some(to.clone()));
+            self.retitle();
+        }
     }
 
     /// Saves this chapter and opens the one at `path` at its start.
@@ -903,18 +927,19 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
 fn read(path: Option<PathBuf>) -> (String, Document, Option<PathBuf>) {
     // Absolute, so the list finds the book of a relative command-line path.
     let path = path.map(|p| std::path::absolute(&p).unwrap_or(p));
-    let name = path.as_ref().and_then(|p| p.file_name()).map(|s| s.to_string_lossy());
-    let title = name
-        .as_deref()
-        .and_then(chapter::parse_file_name)
-        .map_or("Untitled", |(_, t)| t)
-        .to_owned();
+    let title = path.as_deref().map_or("Untitled".into(), title);
     let (text, path) = match path.as_ref().map(std::fs::read_to_string) {
         Some(Ok(text)) => (text, path),
         Some(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), path),
         _ => (String::new(), None),
     };
     (title, chapter::from_markdown(&text), path)
+}
+
+/// The title in a chapter's file name.
+fn title(path: &Path) -> String {
+    let name = path.file_name().map(|s| s.to_string_lossy());
+    name.as_deref().and_then(chapter::parse_file_name).map_or("Untitled", |c| c.1).to_owned()
 }
 
 /// `%APPDATA%\\Novelist\\library`, where the books are.

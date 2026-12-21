@@ -60,12 +60,35 @@ fn valid(name: &str) -> io::Result<&str> {
         .ok_or_else(|| refuse(r#"A name can't be empty, end in a dot or hold < > : " / \ | ? *"#))
 }
 
+/// `NNN Title.md`, after checking the title.
+fn file_name(n: usize, title: &str) -> io::Result<String> {
+    Ok(format!("{n:03} {}.md", valid(title)?))
+}
+
+/// Renames `from` to `to`, never over another file (a change of case only
+/// is fine).
+fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    match to.exists() && !from.as_os_str().eq_ignore_ascii_case(to) {
+        true => {
+            Err(io::Error::new(io::ErrorKind::AlreadyExists, "A chapter has that name already"))
+        }
+        false => std::fs::rename(from, to),
+    }
+}
+
 /// Makes an empty chapter titled `title` after the last one in `book`.
 pub fn new_chapter(book: &Path, title: &str) -> io::Result<PathBuf> {
     let n = chapters(book).last().map_or(0, |c| c.0) + 1;
-    let path = book.join(format!("{n:03} {}.md", valid(title)?));
+    let path = book.join(file_name(n, title)?);
     std::fs::File::create_new(&path)?;
     Ok(path)
+}
+
+/// Gives chapter `path` the title `title`, keeping its number.
+pub fn rename_chapter(path: &Path, title: &str) -> io::Result<PathBuf> {
+    let n = parse_path(path).ok_or_else(|| refuse("Not a chapter"))?.0;
+    let to = path.with_file_name(file_name(n, title)?);
+    rename(path, &to).map(|()| to)
 }
 
 /// Makes an empty book folder named `name` in `library`.
@@ -81,6 +104,7 @@ pub fn new_book(library: &Path, name: &str) -> io::Result<PathBuf> {
 pub enum Ask {
     NewChapter,
     NewBook,
+    Rename(PathBuf),
 }
 
 /// Chapter files an action renamed (`Some`) or deleted (`None`).
@@ -151,13 +175,27 @@ impl Picker {
             (Some(e), _) => e.clone(),
             (_, Some(Ask::NewChapter)) => format!("New chapter: {}", self.name),
             (_, Some(Ask::NewBook)) => format!("New book: {}", self.name),
+            (_, Some(Ask::Rename(_))) => format!("Rename to: {}", self.name),
             (_, None) => self.query.clone(),
         }
     }
 
-    /// Asks for a name, or for Enter to go ahead.
+    /// The highlighted row's chapter, if it is one.
+    pub fn chapter(&self) -> Option<PathBuf> {
+        match &self.shown().get(self.index)?.item {
+            Item::Chapter(p) => Some(p.clone()),
+            Item::Book(_) => None,
+        }
+    }
+
+    /// Asks for a name (a chapter's own title to rename it), or for Enter
+    /// to go ahead.
     pub fn ask(&mut self, ask: Ask) {
-        (self.ask, self.name) = (Some(ask), String::new());
+        self.name = match &ask {
+            Ask::Rename(p) => parse_path(p).map_or("", |c| c.1).to_owned(),
+            _ => String::new(),
+        };
+        self.ask = Some(ask);
     }
 
     /// Enter on a question: does it, then returns the chapter files that
@@ -172,6 +210,11 @@ impl Picker {
                 let book = new_book(&self.library, &self.name)?;
                 *self = Self::new(std::mem::take(&mut self.library), Some(book), None);
                 Ok(Default::default())
+            }
+            Some(Ask::Rename(from)) => {
+                let to = rename_chapter(&from, &self.name)?;
+                *self = Self::new(std::mem::take(&mut self.library), self.book.take(), Some(&to));
+                Ok((vec![(from, Some(to))], None))
             }
             None => Ok(Default::default()),
         }

@@ -37,6 +37,10 @@ over, and its data was discarded.
   the question, and a name Windows can't take (or one already used)
   shows why in its place. Ctrl+N makes `NNN Title.md` after the last
   chapter and opens it; Ctrl+Shift+N makes a book folder and shows it.
+  F2 renames the highlighted chapter's file, keeping its number; it
+  starts from the old title. Before a file is renamed the queued saves
+  are written and waited for, so none recreates the old name, and the
+  open chapter follows its file.
 - Formatting is limited to bold, italic and scene break (`* * *`),
   all from the keyboard. The Inkstone paste spike (#4) showed bold, italic
   and bold+italic survive a CF_HTML paste. Alignment does not, so the

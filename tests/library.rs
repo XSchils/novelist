@@ -123,3 +123,28 @@ fn new_book_shows_it_empty() {
     let fresh = lib.join("fresh");
     assert_eq!(novelist::library::new_book(&fresh, "A").unwrap(), fresh.join("A"));
 }
+
+#[test]
+fn rename_keeps_the_number_and_refuses_a_taken_name() {
+    let lib = library("rename");
+    let ashes = lib.join("Ashes");
+    let rain = ashes.join("002 Rain.md");
+    fs::write(&rain, "wet").unwrap();
+    let mut p = Picker::new(lib.clone(), Some(ashes.clone()), Some(&rain));
+    p.ask(Ask::Rename(p.chapter().unwrap()));
+    assert_eq!(p.line(), "Rename to: Rain");
+    p.name = "Storm".into();
+    let storm = ashes.join("002 Storm.md");
+    assert_eq!(p.answer().unwrap(), (vec![(rain.clone(), Some(storm.clone()))], None));
+    assert_eq!(fs::read_to_string(&storm).unwrap(), "wet");
+    assert!(!rain.exists());
+    assert_eq!((p.ask.is_none(), p.chapter()), (true, Some(storm.clone())));
+
+    fs::write(ashes.join("002 Hail.md"), "other").unwrap();
+    p.ask(Ask::Rename(storm.clone()));
+    p.name = "Hail".into();
+    assert!(p.answer().is_err());
+    assert_eq!(fs::read_to_string(ashes.join("002 Hail.md")).unwrap(), "other");
+    p.name = "storm".into();
+    assert_eq!(p.answer().unwrap().0, [(storm, Some(ashes.join("002 storm.md")))]);
+}

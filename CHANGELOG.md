@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- F2 in the chapter list renames the highlighted chapter, renaming its file; an open chapter keeps saving to the new name (#20).
 - Ctrl+Shift+N in the chapter list asks for a name and adds a new, empty book (#20).
 - Ctrl+N in the chapter list asks for a title and adds a new chapter after the last one, then opens it (#20).
 - Ctrl+O shows the book's chapters and the other books in place of the page; type to filter, use the arrows and Enter to open a chapter or switch book, and Esc to go back (#19).
