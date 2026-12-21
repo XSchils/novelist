@@ -337,16 +337,15 @@ impl App {
         for _ in 0..lines {
             self.sel.apply(mv, extend, &self.doc, &mut self.layouts);
         }
-        let after = self.caret_top();
-        if before.is_finite() && after.is_finite() {
+        if let (Some(before), Some(after)) = (before, self.caret_top()) {
             self.scroll_by(after - before);
         }
         self.reveal();
     }
 
-    /// The caret line's top in view DIPs, or infinite when it is more than a
+    /// The caret line's top in view DIPs, or `None` when it is more than a
     /// few screens away (walking further would lay out the whole chapter).
-    fn caret_top(&mut self) -> f32 {
+    fn caret_top(&mut self) -> Option<f32> {
         let far = 3.0 * self.view().1;
         let target = self.sel.caret.pos.para;
         let (mut i, mut y) = (self.scroll.para, MARGIN - self.scroll.offset);
@@ -358,34 +357,27 @@ impl App {
             i -= 1;
             y -= self.tall(i) + GAP;
         }
-        match i.cmp(&target) {
-            std::cmp::Ordering::Less => f32::INFINITY,
-            std::cmp::Ordering::Greater => f32::NEG_INFINITY,
-            std::cmp::Ordering::Equal => {
-                y + self.head(i) + self.sel.caret.point(&self.doc, &mut self.layouts).1
-            }
-        }
+        (i == target)
+            .then(|| y + self.head(i) + self.sel.caret.point(&self.doc, &mut self.layouts).1)
     }
 
     /// Scrolls just enough to keep the caret line inside the margins, or
     /// centres it after a long jump.
     fn reveal(&mut self) {
         let h = self.view().1;
-        let top = self.caret_top();
-        let delta = if top.is_infinite() {
-            self.scroll = Scroll {
-                para: self.sel.caret.pos.para,
-                offset: 0.0,
-            };
-            let head = self.head(self.sel.caret.pos.para);
-            MARGIN + head + self.sel.caret.point(&self.doc, &mut self.layouts).1 + LINE / 2.0
-                - h / 2.0
-        } else if top < MARGIN {
-            top - MARGIN
-        } else if top + LINE > h - MARGIN {
-            top + LINE - (h - MARGIN)
-        } else {
-            0.0
+        let delta = match self.caret_top() {
+            None => {
+                self.scroll = Scroll {
+                    para: self.sel.caret.pos.para,
+                    offset: 0.0,
+                };
+                let head = self.head(self.sel.caret.pos.para);
+                MARGIN + head + self.sel.caret.point(&self.doc, &mut self.layouts).1 + LINE / 2.0
+                    - h / 2.0
+            }
+            Some(top) if top < MARGIN => top - MARGIN,
+            Some(top) if top + LINE > h - MARGIN => top + LINE - (h - MARGIN),
+            Some(_) => 0.0,
         };
         // Stops a wheel animation; its timer ends on the next tick.
         self.pending = 0.0;
