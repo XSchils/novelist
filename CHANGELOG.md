@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `install.ps1` adds Novelist to the Start menu without admin rights, and `-Uninstall` removes it again (#23).
 - The app has its own icon, an orange quill on navy, in the exe and on the taskbar (#23).
 - Ctrl+Shift+C copies the whole chapter for pasting into Webnovel's Inkstone editor, keeping paragraphs, bold, italic and `* * *` scene breaks; elsewhere it pastes as plain text (#22).
 - The app reopens on the chapter you last had open, with the caret and scroll position where you left them (#21).
