@@ -204,19 +204,26 @@ history and layout, each with a screenful laid out. It fails when an
 edit's p99 passes one frame or memory passes the limits below. Without
 Direct2D loaded those memory limits are loose, so they catch big leaks
 (say a chapter copy per undo step) rather than small growth. Idle CPU and
-cold start need the window, so they are measured by hand. The spike or
-v1.0.0 measurements update the numbers.
+cold start need the window, so they are measured by hand.
+`release.yml` runs the same exe size and benchmark checks before it
+publishes a release.
 
-- Release exe: 3 MB or less.
-- Idle CPU: 0%.
+Measured for v1.0.0 (release build, full-screen window at 120 dpi, a
+10k-word chapter open):
+
+- Release exe: 3 MB or less. Measured 530 KB.
+- Idle CPU: 0%. Measured 0 ms of CPU time over 10 s once the window had
+  settled.
 - Memory with a 10k-word chapter open: private working set (what Task
-  Manager shows) under 25 MB, total working set under 40 MB. The spike
-  measured 21 MB and 36 MB in a 1920x991 window at 120 dpi. About 15 MB
-  of that is shared system DLLs, and the software back buffer grows with
-  the window size. The earlier 30 MB total was not reachable with
-  Direct2D loaded.
-- Cold start to first frame: under 150 ms.
-- Keystroke to frame: under one frame at 60 Hz.
+  Manager shows) under 25 MB, total working set under 40 MB. Measured
+  20 MB private bytes (an upper bound on the private working set) and a
+  35 MB working set. About 15 MB of that is shared system DLLs, and the
+  software back buffer grows with the window size. The earlier 30 MB
+  total was not reachable with Direct2D loaded.
+- Cold start to first frame: under 150 ms. Measured about 50 ms from
+  process start to the window showing (warm file cache).
+- Keystroke to frame: under one frame at 60 Hz. The benchmark measured
+  a 73 µs median and a 0.7 ms p99 per edit.
 
 ## Conventions
 
