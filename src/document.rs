@@ -336,3 +336,41 @@ pub fn clean_paste(s: &str) -> String {
         _ => lines.iter().map(|l| l.trim()).collect::<Vec<_>>().join("\n"),
     }
 }
+
+impl Document {
+    /// The chapter as HTML paragraphs for Inkstone, with `<b>`/`<i>` around
+    /// each styled run and a scene break as the text `* * *` (Inkstone drops
+    /// alignment). Empty paragraphs are left out, as Markdown leaves them.
+    pub fn html(&self) -> String {
+        let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        let para = |p: &Paragraph| match p.kind {
+            Kind::SceneBreak => "* * *".to_string(),
+            Kind::Normal => p
+                .spans()
+                .map(|(r, s)| {
+                    let tag = |on: bool, t| on.then_some(t).unwrap_or(["", ""]);
+                    let (b, i) = (tag(s.bold, ["<b>", "</b>"]), tag(s.italic, ["<i>", "</i>"]));
+                    format!("{}{}{}{}{}", b[0], i[0], esc(&p.text[r]), i[1], b[1])
+                })
+                .collect(),
+        };
+        self.paras
+            .iter()
+            .map(para)
+            .filter(|s| !s.is_empty())
+            .map(|s| format!("<p>{s}</p>"))
+            .collect()
+    }
+}
+
+/// Wraps an HTML fragment in the CF_HTML header Windows expects: byte offsets
+/// of the document and the fragment in the UTF-8 that follows.
+pub fn cf_html(fragment: &str) -> String {
+    const HEAD: usize = 105; // The header below with 10-digit offsets.
+    let start = HEAD + "<html><body><!--StartFragment-->".len();
+    let end = start + fragment.len();
+    let total = end + "<!--EndFragment--></body></html>".len();
+    format!(
+        "Version:0.9\r\nStartHTML:{HEAD:010}\r\nEndHTML:{total:010}\r\nStartFragment:{start:010}\r\nEndFragment:{end:010}\r\n<html><body><!--StartFragment-->{fragment}<!--EndFragment--></body></html>"
+    )
+}

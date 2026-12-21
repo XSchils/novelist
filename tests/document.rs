@@ -1,4 +1,6 @@
-use novelist::document::{Document, Format, Kind, Paragraph, Pos, Run, Style, clean_paste};
+use novelist::document::{
+    Document, Format, Kind, Paragraph, Pos, Run, Style, cf_html, clean_paste,
+};
 
 const B: Style = Style { bold: true, italic: false };
 const I: Style = Style { bold: false, italic: true };
@@ -306,4 +308,35 @@ fn scene_break_splits_and_keeps_only_text_before_it() {
     assert_eq!(d.insert_scene_break(Pos::new(0, 1)), Pos::new(2, 0));
     assert_eq!(kinds(&d), [Kind::Normal, Kind::SceneBreak, Kind::Normal]);
     assert_eq!(texts(&d), ["a", "", ""]);
+}
+
+#[test]
+fn html_tags_styles_escapes_and_writes_scene_breaks_as_text() {
+    let mut p = Paragraph::new("a<b ");
+    p.push("bold ", Style { bold: true, italic: false });
+    p.push("both", Style { bold: true, italic: true });
+    p.push(" & i", Style { bold: false, italic: true });
+    let d = Document::from_paragraphs(vec![
+        p,
+        Paragraph::default(),
+        Paragraph::scene_break(),
+        Paragraph::new("end"),
+    ]);
+    assert_eq!(
+        d.html(),
+        "<p>a&lt;b <b>bold </b><b><i>both</i></b><i> &amp; i</i></p><p>* * *</p><p>end</p>"
+    );
+}
+
+#[test]
+fn cf_html_offsets_point_at_the_html_and_the_fragment() {
+    let frag = "<p>é</p>";
+    let s = cf_html(frag);
+    let num = |key: &str| -> usize {
+        let at = s.find(key).unwrap() + key.len();
+        s[at..at + 10].parse().unwrap()
+    };
+    assert_eq!(&s[num("StartFragment:")..num("EndFragment:")], frag);
+    assert!(s[num("StartHTML:")..].starts_with("<html>"));
+    assert_eq!(num("EndHTML:"), s.len());
 }
