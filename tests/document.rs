@@ -1,4 +1,4 @@
-use novelist::document::{Document, Format, Kind, Paragraph, Pos, Run, Style};
+use novelist::document::{Document, Format, Kind, Paragraph, Pos, Run, Style, clean_paste};
 
 const B: Style = Style {
     bold: true,
@@ -270,4 +270,45 @@ fn empty_toggle_changes_nothing() {
     let mut d = doc(&["ab"]);
     d.toggle_format(Pos::new(0, 1), Pos::new(0, 1), Format::Bold);
     assert_eq!(runs(&d, 0), [("ab", P)]);
+}
+
+#[test]
+fn text_copies_across_paragraphs_with_scene_breaks() {
+    let d = Document::from_paragraphs(vec![
+        Paragraph::new("one two"),
+        Paragraph::scene_break(),
+        Paragraph::new("three"),
+        Paragraph::scene_break(),
+    ]);
+    assert_eq!(d.text(Pos::new(0, 4), Pos::new(2, 3)), "two\n* * *\nthr");
+    assert_eq!(d.text(Pos::new(0, 0), Pos::new(0, 3)), "one");
+    // A scene break at the end is only reached, not selected.
+    assert_eq!(d.text(Pos::new(2, 0), Pos::new(3, 0)), "three\n");
+    assert_eq!(d.text(Pos::new(1, 0), Pos::new(2, 0)), "* * *\n");
+}
+
+#[test]
+fn paste_from_word_and_browsers_becomes_clean_paragraphs() {
+    // Word: CRLF per paragraph, \v for a manual line break, tabs.
+    assert_eq!(
+        clean_paste("\tFirst para.\r\nSecond\u{b}line.\r\n"),
+        "First para.\nSecond\nline."
+    );
+    // Browser: blank lines between paragraphs, indents and trailing spaces.
+    assert_eq!(
+        clean_paste("One.  \n\n   Two.\n \n\nThree."),
+        "One.\nTwo.\nThree."
+    );
+    // Mid-sentence spaces at the edges stay; control characters go.
+    assert_eq!(clean_paste(" word\u{7} "), " word ");
+    assert_eq!(clean_paste("a\rb\u{2029}c"), "a\nb\nc");
+    assert_eq!(clean_paste("\r\n \r\n"), "");
+}
+
+#[test]
+fn copied_text_pastes_back_as_the_same_paragraphs() {
+    let mut d = Document::from_paragraphs(vec![Paragraph::new("ab"), Paragraph::new("cd")]);
+    let copied = d.text(Pos::new(0, 1), Pos::new(1, 1)).replace('\n', "\r\n");
+    d.insert(Pos::new(1, 2), &clean_paste(&copied), Style::default());
+    assert_eq!(texts(&d), ["ab", "cdb", "c"]);
 }

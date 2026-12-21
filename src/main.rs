@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::time::Instant;
 
 use novelist::caret::{Caret, Move, Selection, Unit, around, highlight};
-use novelist::document::{Document, Paragraph, Pos};
+use novelist::document::{Document, Paragraph, Pos, clean_paste};
 use novelist::history::{Group, History};
 use novelist::layout::{FONT_SIZE, LINE, Layouts};
 use novelist::scroll::{GAP, Scroll};
@@ -12,7 +12,9 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Gdi::{InvalidateRect, ValidateRect};
+use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Memory::*;
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -43,6 +45,8 @@ const MARK: D2D1_COLOR_F = D2D1_COLOR_F {
 };
 const SCROLL_TIMER: usize = 1;
 const DRAG_TIMER: usize = 2;
+/// Not imported from Win32_System_Ole, which would be the only use of that feature.
+const CF_UNICODETEXT: u32 = 13;
 
 struct App {
     hwnd: HWND,
@@ -157,7 +161,7 @@ impl App {
     }
 
     /// Handles a navigation key, with Shift extending the selection, Ctrl+A
-    /// and undo/redo; false for any other key.
+    /// undo/redo and the clipboard; false for any other key.
     fn key(&mut self, vk: VIRTUAL_KEY) -> bool {
         let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
         let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
@@ -180,6 +184,23 @@ impl App {
             }
             (VK_Z, true) => return self.undo(shift),
             (VK_Y, true) => return self.undo(true),
+            (VK_C, true) => {
+                self.copy();
+                return true;
+            }
+            (VK_X, true) => {
+                if self.copy() {
+                    self.edit("", None);
+                }
+                return true;
+            }
+            (VK_V, true) => {
+                let text = clipboard(self.hwnd).map_or(String::new(), |t| clean_paste(&t));
+                if !text.is_empty() {
+                    self.edit(&text, None);
+                }
+                return true;
+            }
             (VK_A, true) => {
                 self.sel = Selection::at(Caret::default());
                 self.sel
@@ -233,6 +254,47 @@ impl App {
             |doc, sel| sel.replace(text, doc),
         );
         self.settle(start);
+    }
+
+    /// Puts the selection on the clipboard as plain text. False when there is
+    /// none or the clipboard is busy, so Ctrl+X then deletes nothing.
+    fn copy(&self) -> bool {
+        let (s, e) = self.sel.range();
+        if s == e {
+            return false;
+        }
+        let text: Vec<u16> = self
+            .doc
+            .text(s, e)
+            .replace('\n', "\r\n")
+            .encode_utf16()
+            .chain([0])
+            .collect();
+        unsafe {
+            if OpenClipboard(Some(self.hwnd)).is_err() {
+                return false;
+            }
+            let put = || -> Result<()> {
+                EmptyClipboard()?;
+                let mem = GlobalAlloc(GMEM_MOVEABLE, text.len() * 2)?;
+                let p = GlobalLock(mem) as *mut u16;
+                if !p.is_null() {
+                    std::ptr::copy_nonoverlapping(text.as_ptr(), p, text.len());
+                    let _ = GlobalUnlock(mem);
+                }
+                // The clipboard owns the memory only once this succeeds.
+                match SetClipboardData(CF_UNICODETEXT, Some(HANDLE(mem.0))) {
+                    Ok(_) if !p.is_null() => Ok(()),
+                    r => {
+                        let _ = GlobalFree(Some(mem));
+                        r.map(|_| ())
+                    }
+                }
+            };
+            let ok = put().is_ok();
+            let _ = CloseClipboard();
+            ok
+        }
     }
 
     /// Ctrl+Z, or with `redo` Ctrl+Y and Ctrl+Shift+Z.
@@ -515,6 +577,28 @@ impl App {
             let _ = ValidateRect(Some(self.hwnd), None);
         }
         Ok(())
+    }
+}
+
+/// The clipboard's text, if it holds any.
+fn clipboard(hwnd: HWND) -> Option<String> {
+    unsafe {
+        OpenClipboard(Some(hwnd)).ok()?;
+        let text = GetClipboardData(CF_UNICODETEXT).ok().and_then(|h| {
+            let mem = HGLOBAL(h.0);
+            let p = GlobalLock(mem) as *const u16;
+            if p.is_null() {
+                return None;
+            }
+            let n = GlobalSize(mem) / 2;
+            let units = std::slice::from_raw_parts(p, n);
+            let len = units.iter().position(|&u| u == 0).unwrap_or(n);
+            let s = String::from_utf16_lossy(&units[..len]);
+            let _ = GlobalUnlock(mem);
+            Some(s)
+        });
+        let _ = CloseClipboard();
+        text
     }
 }
 

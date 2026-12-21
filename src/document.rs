@@ -283,6 +283,32 @@ impl Document {
         start
     }
 
+    /// The plain text of `start..end` with `\n` between paragraphs; a scene
+    /// break inside it copies as `* * *`.
+    pub fn text(&self, start: Pos, end: Pos) -> String {
+        self.check(start);
+        self.check(end);
+        assert!(start <= end, "text range reversed: {start:?}..{end:?}");
+        let mut out = Vec::new();
+        for i in start.para..=end.para {
+            let p = &self.paras[i];
+            out.push(match p.kind {
+                // At the range's end only its start is in, which holds nothing.
+                Kind::SceneBreak if i < end.para => "* * *",
+                _ => {
+                    let s = if i == start.para { start.offset } else { 0 };
+                    let e = if i == end.para {
+                        end.offset
+                    } else {
+                        p.text.len()
+                    };
+                    &p.text[s..e]
+                }
+            });
+        }
+        out.join("\n")
+    }
+
     /// Turns `f` off if all of `start..end` has it, otherwise on for all of it.
     pub fn toggle_format(&mut self, start: Pos, end: Pos, f: Format) {
         self.check(start);
@@ -305,5 +331,32 @@ impl Document {
         for (i, r) in ranges {
             self.paras[i].set_format(r, f, on);
         }
+    }
+}
+
+/// Pasted text made plain: each line becomes a paragraph, blank lines between
+/// them go, and so do control characters and (when there are several lines)
+/// the spaces around each. A single line keeps them, as it may go mid-sentence.
+pub fn clean_paste(s: &str) -> String {
+    let s = s.replace("\r\n", "\n");
+    let s: String = s
+        .chars()
+        .filter_map(|c| match c {
+            // Word's line break (\v), form feed and the Unicode separators.
+            '\r' | '\u{b}' | '\u{c}' | '\u{2028}' | '\u{2029}' => Some('\n'),
+            '\t' => Some(' '),
+            '\n' => Some(c),
+            c if c.is_control() => None,
+            c => Some(c),
+        })
+        .collect();
+    let lines: Vec<&str> = s.split('\n').filter(|l| !l.trim().is_empty()).collect();
+    match lines[..] {
+        [one] => one.to_string(),
+        _ => lines
+            .iter()
+            .map(|l| l.trim())
+            .collect::<Vec<_>>()
+            .join("\n"),
     }
 }
