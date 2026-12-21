@@ -16,11 +16,6 @@ pub enum Format {
 }
 
 impl Style {
-    pub const PLAIN: Style = Style {
-        bold: false,
-        italic: false,
-    };
-
     pub fn has(self, f: Format) -> bool {
         match f {
             Format::Bold => self.bold,
@@ -62,7 +57,7 @@ pub struct Paragraph {
 impl Paragraph {
     pub fn new(text: &str) -> Self {
         let mut p = Self::default();
-        p.push(text, Style::PLAIN);
+        p.push(text, Style::default());
         p
     }
 
@@ -203,10 +198,6 @@ impl Default for Document {
 }
 
 impl Document {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     pub fn from_paragraphs(mut paras: Vec<Paragraph>) -> Self {
         if paras.is_empty() {
             paras.push(Paragraph::default());
