@@ -67,6 +67,14 @@ needs a reason tied to goal 1.
   panics rather than clamping, since clamping would hide bugs that corrupt
   text. A scene break holds no text: merging into one drops the break, and
   typing into one turns it back into a normal paragraph.
+- **Scrolling** keeps an anchor (top paragraph plus an offset into it)
+  instead of a pixel position, so only paragraphs near the view are ever
+  laid out and no total height is needed. The document's end can rise to
+  the middle of the view. The mouse wheel eases out over about 150 ms on a
+  10 ms timer that stops when it arrives. Text is drawn at whole device
+  pixels, and lines use uniform spacing so a fallback font (CJK, say) can't
+  make one line taller. Measured on a 10k-word chapter at 1920x991, 120 dpi
+  (#7): a scroll frame takes 4.5 ms median and under 10 ms at p95.
 - **IME:** IMM32 first. Move to TSF only if IMM32 falls short.
 - **Rendering is event-driven:** nothing redraws without input, so idle
   CPU is 0%.

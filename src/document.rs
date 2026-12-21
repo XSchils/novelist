@@ -22,13 +22,6 @@ impl Style {
             Format::Italic => self.italic,
         }
     }
-
-    fn set(&mut self, f: Format, on: bool) {
-        match f {
-            Format::Bold => self.bold = on,
-            Format::Italic => self.italic = on,
-        }
-    }
 }
 
 /// `len` bytes of text in one style. A paragraph's runs cover its text exactly,
@@ -133,7 +126,10 @@ impl Paragraph {
     fn set_format(&mut self, range: Range<usize>, f: Format, on: bool) {
         let tail = split_runs(&mut self.runs, range.end);
         let mut mid = split_runs(&mut self.runs, range.start);
-        mid.iter_mut().for_each(|r| r.style.set(f, on));
+        mid.iter_mut().for_each(|r| match f {
+            Format::Bold => r.style.bold = on,
+            Format::Italic => r.style.italic = on,
+        });
         self.runs.extend(mid);
         self.runs.extend(tail);
         normalize(&mut self.runs);
