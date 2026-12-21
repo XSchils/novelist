@@ -6,8 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-21
+
 ### Added
 
+- Each version is published as a GitHub release with `novelist.exe` and its changelog section (#24).
 - `install.ps1` adds Novelist to the Start menu without admin rights, and `-Uninstall` removes it again (#23).
 - The app has its own icon, an orange quill on navy, in the exe and on the taskbar (#23).
 - Ctrl+Shift+C copies the whole chapter for pasting into Webnovel's Inkstone editor, keeping paragraphs, bold, italic and `* * *` scene breaks; elsewhere it pastes as plain text (#22).
@@ -35,3 +38,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Replaced the Python/PySide6 app with a Rust app that opens an empty window (#1).
+
+[Unreleased]: https://github.com/XSchils/novelist/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/XSchils/novelist/releases/tag/v1.0.0
