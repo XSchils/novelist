@@ -109,7 +109,15 @@ needs a reason tied to goal 1.
   paragraphs with line breaks and writes a scene break as `* * *`. Cut
   deletes only once the copy succeeded. Paste and cut are undo steps of
   their own.
-- **IME:** IMM32 first. Move to TSF only if IMM32 falls short.
+- **IME:** IMM32 first. Move to TSF only if IMM32 falls short. The
+  composition string is put into the document itself while it is typed,
+  underlined and outside undo, so wrapping, scrolling and the caret work
+  as for real text. The clause being converted shows as the selection.
+  The paragraph is put back as it was before the result is typed in as an
+  ordinary (undoable, grouped) edit, so a cancelled composition leaves no
+  trace. The candidate list is placed below the composition's line. A
+  click, a key the IME didn't take or focus loss first asks the IME to
+  finish the composition.
 - **Rendering is event-driven:** nothing redraws without input, so idle
   CPU is 0%.
 

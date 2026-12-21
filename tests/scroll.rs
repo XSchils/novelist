@@ -51,10 +51,7 @@ fn short_document_does_not_scroll() {
 #[test]
 fn zero_delta_normalises_after_paragraphs_shrink() {
     // Offset past paragraph 0, as after a resize made it shorter.
-    let mut s = Scroll {
-        para: 0,
-        offset: 150.0,
-    };
+    let mut s = Scroll { para: 0, offset: 150.0 };
     assert_eq!(by(&mut s, 0.0), 0.0);
     assert_eq!(s.para, 1);
     assert_eq!(abs(s), 150.0);

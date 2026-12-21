@@ -92,13 +92,7 @@ impl History {
             return;
         }
         layouts.replace(s.para..e.para + 1, after.len());
-        let step = Step {
-            at: s.para,
-            before,
-            after,
-            sel_before,
-            sel_after: *sel,
-        };
+        let step = Step { at: s.para, before, after, sel_before, sel_after: *sel };
         let joins = |(g, t): (Group, Instant)| Some(g) == group && now - t < PAUSE;
         let step = match self.undo.last_mut() {
             Some(last) if self.open.is_some_and(joins) && last.sel_after == sel_before => {
@@ -120,11 +114,8 @@ impl History {
         layouts: &mut Layouts,
         sel: &mut Selection,
     ) -> Option<usize> {
-        let (from, to) = if redo {
-            (&mut self.redo, &mut self.undo)
-        } else {
-            (&mut self.undo, &mut self.redo)
-        };
+        let (from, to) =
+            if redo { (&mut self.redo, &mut self.undo) } else { (&mut self.undo, &mut self.redo) };
         let mut step = from.pop()?;
         *sel = step.flip(doc, layouts);
         self.open = None;

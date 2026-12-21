@@ -15,6 +15,15 @@ pub enum Format {
     Italic,
 }
 
+impl Format {
+    fn of(self, s: &mut Style) -> &mut bool {
+        match self {
+            Format::Bold => &mut s.bold,
+            Format::Italic => &mut s.italic,
+        }
+    }
+}
+
 /// `len` bytes of text in one style. A paragraph's runs cover its text exactly,
 /// with no empty runs and no two neighbours in the same style.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,10 +55,7 @@ impl Paragraph {
     }
 
     pub fn scene_break() -> Self {
-        Self {
-            kind: Kind::SceneBreak,
-            ..Self::default()
-        }
+        Self { kind: Kind::SceneBreak, ..Self::default() }
     }
 
     pub fn text(&self) -> &str {
@@ -89,10 +95,7 @@ impl Paragraph {
         self.kind = Kind::Normal;
         self.text.insert_str(at, s);
         let tail = split_runs(&mut self.runs, at);
-        self.runs.push(Run {
-            len: s.len(),
-            style,
-        });
+        self.runs.push(Run { len: s.len(), style });
         self.runs.extend(tail);
         normalize(&mut self.runs);
     }
@@ -123,22 +126,15 @@ impl Paragraph {
         self.runs.iter().all(|r| {
             let start = end;
             end += r.len;
-            end <= range.start
-                || start >= range.end
-                || match f {
-                    Format::Bold => r.style.bold,
-                    Format::Italic => r.style.italic,
-                }
+            let mut style = r.style;
+            end <= range.start || start >= range.end || *f.of(&mut style)
         })
     }
 
     fn set_format(&mut self, range: Range<usize>, f: Format, on: bool) {
         let tail = split_runs(&mut self.runs, range.end);
         let mut mid = split_runs(&mut self.runs, range.start);
-        mid.iter_mut().for_each(|r| match f {
-            Format::Bold => r.style.bold = on,
-            Format::Italic => r.style.italic = on,
-        });
+        mid.iter_mut().for_each(|r| *f.of(&mut r.style) = on);
         self.runs.extend(mid);
         self.runs.extend(tail);
         normalize(&mut self.runs);
@@ -154,10 +150,7 @@ fn split_runs(runs: &mut Vec<Run>, at: usize) -> Vec<Run> {
             let mut tail = runs.split_off(i);
             let head = at - start;
             if head > 0 {
-                runs.push(Run {
-                    len: head,
-                    style: tail[0].style,
-                });
+                runs.push(Run { len: head, style: tail[0].style });
                 tail[0].len -= head;
             }
             return tail;
@@ -217,10 +210,7 @@ impl Document {
     /// Panics on a position outside the document or inside a UTF-8 character:
     /// that is a caller bug, and silently clamping would corrupt text.
     fn check(&self, pos: Pos) {
-        let ok = self
-            .paras
-            .get(pos.para)
-            .is_some_and(|p| p.text.is_char_boundary(pos.offset));
+        let ok = self.paras.get(pos.para).is_some_and(|p| p.text.is_char_boundary(pos.offset));
         assert!(ok, "invalid position {pos:?}");
     }
 
@@ -287,11 +277,7 @@ impl Document {
     fn spans(&self, start: Pos, end: Pos) -> impl Iterator<Item = (usize, Range<usize>)> {
         (start.para..=end.para).map(move |i| {
             let s = if i == start.para { start.offset } else { 0 };
-            let e = if i == end.para {
-                end.offset
-            } else {
-                self.paras[i].text.len()
-            };
+            let e = if i == end.para { end.offset } else { self.paras[i].text.len() };
             (i, s..e)
         })
     }
@@ -318,9 +304,7 @@ impl Document {
         self.check(end);
         assert!(start <= end, "format range reversed: {start:?}..{end:?}");
         let ranges: Vec<_> = self.spans(start, end).collect();
-        let on = !ranges
-            .iter()
-            .all(|(i, r)| self.paras[*i].all_have(r.clone(), f));
+        let on = !ranges.iter().all(|(i, r)| self.paras[*i].all_have(r.clone(), f));
         for (i, r) in ranges {
             self.paras[i].set_format(r, f, on);
         }
@@ -345,10 +329,6 @@ pub fn clean_paste(s: &str) -> String {
     let lines: Vec<&str> = s.split('\n').filter(|l| !l.trim().is_empty()).collect();
     match lines[..] {
         [one] => one.to_string(),
-        _ => lines
-            .iter()
-            .map(|l| l.trim())
-            .collect::<Vec<_>>()
-            .join("\n"),
+        _ => lines.iter().map(|l| l.trim()).collect::<Vec<_>>().join("\n"),
     }
 }

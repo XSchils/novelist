@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Typing with an IME (Japanese, Chinese and others): the text being composed shows underlined in place at the caret, the candidate list opens just below it, and the chosen text is typed in and undoes like normal typing (#14).
 - The app opens full screen with no title bar or border, showing only the chapter title (from the file name) and its text in a centred column of about 70 characters (#13).
 - Cut, copy and paste with Ctrl+X/C/V as plain text; pasting from Word or a browser gives one paragraph per line, without blank lines, indents or foreign formatting (#11).
 - Undo with Ctrl+Z and redo with Ctrl+Y or Ctrl+Shift+Z; a run of typing or deleting undoes as one step (broken by a pause, a caret move or Enter), and the caret and selection come back with each step (#10).

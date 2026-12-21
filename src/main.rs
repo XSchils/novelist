@@ -6,6 +6,7 @@ use std::time::Instant;
 use novelist::caret::{Caret, Move, Selection, Unit, around, highlight};
 use novelist::document::{Document, Paragraph, Pos, clean_paste};
 use novelist::history::{Group, History};
+use novelist::ime::Composition;
 use novelist::layout::{FONT_SIZE, LINE, Layouts};
 use novelist::scroll::{GAP, Scroll};
 use windows::Win32::Foundation::*;
@@ -20,6 +21,7 @@ use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::*;
 use windows::Win32::UI::HiDpi::*;
+use windows::Win32::UI::Input::Ime::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Result, w};
@@ -44,11 +46,7 @@ const CF_UNICODETEXT: u32 = 13;
 struct App {
     hwnd: HWND,
     d2d: ID2D1Factory,
-    rt: Option<(
-        ID2D1HwndRenderTarget,
-        ID2D1SolidColorBrush,
-        ID2D1SolidColorBrush,
-    )>,
+    rt: Option<(ID2D1HwndRenderTarget, ID2D1SolidColorBrush, ID2D1SolidColorBrush)>,
     doc: Document,
     layouts: Layouts,
     scroll: Scroll,
@@ -67,6 +65,8 @@ struct App {
     title: String,
     /// The title's layout and the space it takes above paragraph 0.
     heading: Option<(IDWriteTextLayout, f32)>,
+    /// The IME composition being typed, shown inline.
+    ime: Option<Composition>,
 }
 
 impl App {
@@ -79,10 +79,7 @@ impl App {
     fn view(&self) -> (f32, f32) {
         let mut rc = RECT::default();
         let _ = unsafe { GetClientRect(self.hwnd, &mut rc) };
-        (
-            rc.right as f32 * self.scale(),
-            rc.bottom as f32 * self.scale(),
-        )
+        (rc.right as f32 * self.scale(), rc.bottom as f32 * self.scale())
     }
 
     /// Space above paragraph `i`'s text inside its block: the title's, for paragraph 0.
@@ -108,16 +105,14 @@ impl App {
         let (view, head) = (self.view().1, self.head(0));
         let (doc, layouts) = (&self.doc, &mut self.layouts);
         let n = doc.paragraphs().len();
-        self.scroll.scroll_by(delta, view, n, |i| {
-            layouts.get(doc, i).1 + if i == 0 { head } else { 0.0 }
-        })
+        self.scroll
+            .scroll_by(delta, view, n, |i| layouts.get(doc, i).1 + if i == 0 { head } else { 0.0 })
     }
 
     fn resize(&mut self) {
         // Rebuilt at the new size on the next paint.
         self.rt = None;
-        self.layouts
-            .set_width((self.view().0 - 2.0 * MARGIN).clamp(100.0, COLUMN));
+        self.layouts.set_width((self.view().0 - 2.0 * MARGIN).clamp(100.0, COLUMN));
         self.heading = Some(
             self.layouts
                 .title(&self.title)
@@ -157,17 +152,9 @@ impl App {
     /// One animation step: covers part of the pending distance, easing out.
     // ponytail: frames are paced by WM_TIMER (~64 Hz); a vsync-paced loop if it ever looks uneven.
     fn tick(&mut self) {
-        let step = if self.pending.abs() < 1.0 {
-            self.pending
-        } else {
-            self.pending * 0.35
-        };
+        let step = if self.pending.abs() < 1.0 { self.pending } else { self.pending * 0.35 };
         let moved = self.scroll_by(step);
-        self.pending = if moved == step {
-            self.pending - step
-        } else {
-            0.0
-        };
+        self.pending = if moved == step { self.pending - step } else { 0.0 };
         if self.pending == 0.0 {
             unsafe {
                 let _ = KillTimer(Some(self.hwnd), SCROLL_TIMER);
@@ -197,9 +184,7 @@ impl App {
             (VK_DELETE, _) => self.erase(if ctrl { Move::WordRight } else { Move::Right }),
             (VK_Z, true) => self.undo(shift),
             (VK_Y, true) => self.undo(true),
-            (VK_C, true) => {
-                self.copy();
-            }
+            (VK_C, true) => _ = self.copy(),
             (VK_X, true) => {
                 if self.copy() {
                     self.edit("", None);
@@ -213,8 +198,7 @@ impl App {
             }
             (VK_A, true) => {
                 self.sel = Selection::at(Caret::default());
-                self.sel
-                    .apply(Move::DocEnd, true, &self.doc, &mut self.layouts);
+                self.sel.apply(Move::DocEnd, true, &self.doc, &mut self.layouts);
                 self.invalidate();
             }
             _ => return false,
@@ -240,6 +224,84 @@ impl App {
             _ => String::from_utf16_lossy(&[unit]),
         };
         self.edit(&text, Some(Group::Typing));
+    }
+
+    /// WM_IME_COMPOSITION: types the result in, then shows what is still
+    /// being composed at the caret.
+    fn compose(&mut self, flags: u32) {
+        unsafe {
+            let himc = ImmGetContext(self.hwnd);
+            if flags & GCS_RESULTSTR.0 != 0 {
+                let text: String =
+                    ime_text(himc, GCS_RESULTSTR).chars().filter(|c| !c.is_control()).collect();
+                self.end_composition();
+                if !text.is_empty() {
+                    self.edit(&text, Some(Group::Typing));
+                }
+            }
+            if flags & GCS_COMPSTR.0 != 0 {
+                let text = ime_text(himc, GCS_COMPSTR);
+                if text.is_empty() {
+                    self.end_composition();
+                } else {
+                    if self.ime.is_none() {
+                        // Composing replaces the selection, as typing does.
+                        if self.sel.range().0 != self.sel.range().1 {
+                            self.edit("", None);
+                        }
+                        self.release();
+                        self.ime = Some(Composition::new(&self.doc, self.sel.caret.pos));
+                    }
+                    let attrs = ime_bytes(himc, GCS_COMPATTR);
+                    let cursor = ImmGetCompositionStringW(himc, GCS_CURSORPOS, None, 0).max(0);
+                    let c = self.ime.as_ref().unwrap();
+                    self.sel =
+                        c.show(&mut self.doc, &mut self.layouts, &text, &attrs, cursor as usize);
+                    self.reveal();
+                    self.place_candidates(himc);
+                }
+            }
+            let _ = ImmReleaseContext(self.hwnd, himc);
+        }
+    }
+
+    /// Takes the composition back out of the document.
+    fn end_composition(&mut self) {
+        if let Some(c) = self.ime.take() {
+            self.sel = c.restore(&mut self.doc, &mut self.layouts);
+            self.reveal();
+        }
+    }
+
+    /// Puts the IME's candidate list just below the composition's selected
+    /// clause (or caret), keeping the line itself uncovered.
+    fn place_candidates(&mut self, himc: HIMC) {
+        let Some(top) = self.caret_top() else { return };
+        let (_, cy) = self.sel.caret.point(&self.doc, &mut self.layouts);
+        let (sx, sy) = Caret::at(self.sel.range().0).point(&self.doc, &mut self.layouts);
+        let s = self.scale();
+        let y = top - cy + sy;
+        let x = ((self.column_x() + sx) / s) as i32;
+        let (t, b) = ((y / s) as i32, ((y + LINE) / s).ceil() as i32);
+        unsafe {
+            let _ = ImmSetCompositionWindow(
+                himc,
+                &COMPOSITIONFORM {
+                    dwStyle: CFS_POINT,
+                    ptCurrentPos: POINT { x, y: t },
+                    rcArea: RECT::default(),
+                },
+            );
+            let _ = ImmSetCandidateWindow(
+                himc,
+                &CANDIDATEFORM {
+                    dwIndex: 0,
+                    dwStyle: CFS_EXCLUDE,
+                    ptCurrentPos: POINT { x, y: b },
+                    rcArea: RECT { left: x, top: t, right: x + 1, bottom: b },
+                },
+            );
+        }
     }
 
     /// Delete or Backspace: removes the selection, or else up to where `mv` goes.
@@ -275,13 +337,8 @@ impl App {
         if s == e {
             return false;
         }
-        let text: Vec<u16> = self
-            .doc
-            .text(s, e)
-            .replace('\n', "\r\n")
-            .encode_utf16()
-            .chain([0])
-            .collect();
+        let text: Vec<u16> =
+            self.doc.text(s, e).replace('\n', "\r\n").encode_utf16().chain([0]).collect();
         unsafe {
             if OpenClipboard(Some(self.hwnd)).is_err() {
                 return false;
@@ -322,10 +379,7 @@ impl App {
     /// be gone, so it moves up to `start` and reveal() scrolls back to the caret.
     fn settle(&mut self, start: usize) {
         if self.scroll.para > start {
-            self.scroll = Scroll {
-                para: start,
-                offset: 0.0,
-            };
+            self.scroll = Scroll { para: start, offset: 0.0 };
         }
         self.reveal();
     }
@@ -367,10 +421,7 @@ impl App {
         let h = self.view().1;
         let delta = match self.caret_top() {
             None => {
-                self.scroll = Scroll {
-                    para: self.sel.caret.pos.para,
-                    offset: 0.0,
-                };
+                self.scroll = Scroll { para: self.sel.caret.pos.para, offset: 0.0 };
                 let head = self.head(self.sel.caret.pos.para);
                 MARGIN + head + self.sel.caret.point(&self.doc, &mut self.layouts).1 + LINE / 2.0
                     - h / 2.0
@@ -514,10 +565,7 @@ impl App {
                     },
                     &D2D1_HWND_RENDER_TARGET_PROPERTIES {
                         hwnd: self.hwnd,
-                        pixelSize: D2D_SIZE_U {
-                            width: rc.right as u32,
-                            height: rc.bottom as u32,
-                        },
+                        pixelSize: D2D_SIZE_U { width: rc.right as u32, height: rc.bottom as u32 },
                         presentOptions: D2D1_PRESENT_OPTIONS_NONE,
                     },
                 )?;
@@ -531,17 +579,14 @@ impl App {
             let px = 1.0 / self.scale();
             let snap = |v: f32| (v * px).round() / px;
             let x = self.column_x();
+            let at = |y| Vector2 { x: snap(x), y: snap(y) };
             // Include paragraphs reaching into the top margin.
             let (mut i, mut y) = self.walk_back(0.0);
             rt.BeginDraw();
             rt.Clear(Some(&PAPER));
             while i < self.doc.paragraphs().len() && y < h {
                 if let Some((title, _)) = self.heading.as_ref().filter(|_| i == 0) {
-                    let at = Vector2 {
-                        x: snap(x),
-                        y: snap(y),
-                    };
-                    rt.DrawTextLayout(at, title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                    rt.DrawTextLayout(at(y), title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                 }
                 y += self.head(i);
                 let (l, height) = self.layouts.get(&self.doc, i).clone();
@@ -556,15 +601,7 @@ impl App {
                         &mark,
                     );
                 }
-                rt.DrawTextLayout(
-                    Vector2 {
-                        x: snap(x),
-                        y: snap(y),
-                    },
-                    &l,
-                    &brush,
-                    D2D1_DRAW_TEXT_OPTIONS_NONE,
-                );
+                rt.DrawTextLayout(at(y), &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                 if i == self.sel.caret.pos.para {
                     let (cx, cy) = self.sel.caret.point(&self.doc, &mut self.layouts);
                     // From the ascent to the descent, two device pixels wide.
@@ -590,6 +627,36 @@ impl App {
             let _ = ValidateRect(Some(self.hwnd), None);
         }
         Ok(())
+    }
+}
+
+/// One of the IME's composition buffers, as raw bytes.
+unsafe fn ime_bytes(himc: HIMC, kind: IME_COMPOSITION_STRING) -> Vec<u8> {
+    unsafe {
+        let n = ImmGetCompositionStringW(himc, kind, None, 0).max(0) as u32;
+        let mut buf = vec![0u8; n as usize];
+        let got = ImmGetCompositionStringW(himc, kind, Some(buf.as_mut_ptr() as _), n);
+        buf.truncate(got.max(0) as usize);
+        buf
+    }
+}
+
+unsafe fn ime_text(himc: HIMC, kind: IME_COMPOSITION_STRING) -> String {
+    let bytes = unsafe { ime_bytes(himc, kind) };
+    let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|&b| u16::from_le_bytes(b)).collect();
+    String::from_utf16_lossy(&units)
+}
+
+/// Before input that could move or edit around an unfinished composition:
+/// asks the IME to type it in, and drops it if the IME doesn't.
+fn finish(hwnd: HWND) {
+    if with_app(|a| a.ime.is_some()) == Some(true) {
+        unsafe {
+            let himc = ImmGetContext(hwnd);
+            let _ = ImmNotifyIME(himc, NI_COMPOSITIONSTR, CPS_COMPLETE, 0);
+            let _ = ImmReleaseContext(hwnd, himc);
+        }
+        with_app(App::end_composition);
     }
 }
 
@@ -631,9 +698,7 @@ fn load() -> (String, Document) {
         .and_then(|p| p.file_stem())
         .map(|s| s.to_string_lossy())
         .map_or("Untitled".into(), |s| {
-            s.trim_start_matches(|c: char| c.is_ascii_digit())
-                .trim_start()
-                .to_owned()
+            s.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start().to_owned()
         });
     let text = path
         .and_then(|p| std::fs::read_to_string(p).ok())
@@ -646,10 +711,7 @@ fn load() -> (String, Document) {
 /// Covers the whole monitor the window is on, taskbar included.
 fn fill(hwnd: HWND) {
     unsafe {
-        let mut mi = MONITORINFO {
-            cbSize: size_of::<MONITORINFO>() as u32,
-            ..Default::default()
-        };
+        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         if GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
             let r = mi.rcMonitor;
             let _ = SetWindowPos(
@@ -713,6 +775,7 @@ fn main() -> Result<()> {
                 pending: 0.0,
                 title,
                 heading: None,
+                ime: None,
             })
         });
         // Sends WM_SIZE, which lays out the page.
@@ -743,12 +806,33 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         WM_TIMER if wparam.0 == DRAG_TIMER => with_app(App::autoscroll),
         WM_TIMER => with_app(App::tick),
         WM_CHAR => with_app(|a| a.char(wparam.0 as u16)),
-        WM_LBUTTONDOWN => with_app(|a| a.press(lparam)),
+        WM_LBUTTONDOWN => {
+            finish(hwnd);
+            with_app(|a| a.press(lparam))
+        }
         WM_MOUSEMOVE => with_app(|a| a.mouse_move(lparam)),
         WM_LBUTTONUP | WM_CAPTURECHANGED => with_app(App::release),
-        WM_KEYDOWN => with_app(|a| a.key(VIRTUAL_KEY(wparam.0 as u16)))
-            .unwrap_or(false)
-            .then_some(()),
+        WM_KILLFOCUS => {
+            finish(hwnd);
+            Some(())
+        }
+        // The app draws the composition itself, not the IME's own window.
+        WM_IME_SETCONTEXT => {
+            let lparam = LPARAM(lparam.0 & !(ISC_SHOWUICOMPOSITIONWINDOW as isize));
+            return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
+        }
+        WM_IME_STARTCOMPOSITION => Some(()),
+        // Never passed on, or the result would arrive again as WM_CHARs.
+        WM_IME_COMPOSITION => {
+            with_app(|a| a.compose(lparam.0 as u32));
+            Some(())
+        }
+        WM_IME_ENDCOMPOSITION => with_app(App::end_composition),
+        // VK_PROCESSKEY is a key the IME took.
+        WM_KEYDOWN if wparam.0 != VK_PROCESSKEY.0 as usize => {
+            finish(hwnd);
+            with_app(|a| a.key(VIRTUAL_KEY(wparam.0 as u16))).unwrap_or(false).then_some(())
+        }
         WM_DPICHANGED | WM_DISPLAYCHANGE => {
             // The render target is rebuilt at the new DPI on the next paint.
             with_app(App::resize);
