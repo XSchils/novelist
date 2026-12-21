@@ -157,8 +157,9 @@ impl App {
     }
 
     /// A key while the list is open: arrows move, Esc and Ctrl+O close, and
-    /// Ctrl+N asks for a new chapter's name. Esc drops a question.
-    fn list_key(&mut self, vk: VIRTUAL_KEY, ctrl: bool) -> bool {
+    /// Ctrl+N and Ctrl+Shift+N ask for a new chapter's or book's name. Esc
+    /// drops a question.
+    fn list_key(&mut self, vk: VIRTUAL_KEY, ctrl: bool, shift: bool) -> bool {
         let page = ((self.view().1 - 2.0 * MARGIN) / LINE) as isize;
         let Some(list) = &mut self.list else { return false };
         list.error = None;
@@ -166,6 +167,7 @@ impl App {
             (VK_ESCAPE, _) if list.ask.is_some() => list.ask = None,
             (VK_ESCAPE, _) | (VK_O, true) => self.list = None,
             _ if list.ask.is_some() => return false,
+            (VK_N, true) if shift => list.ask(Ask::NewBook),
             (VK_N, true) if list.book.is_some() => list.ask(Ask::NewChapter),
             (VK_UP, _) => list.step(-1),
             (VK_DOWN, _) => list.step(1),
@@ -284,7 +286,7 @@ impl App {
         let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
         let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
         if self.list.is_some() {
-            return self.list_key(vk, ctrl);
+            return self.list_key(vk, ctrl, shift);
         }
         match (vk, ctrl) {
             (VK_O, true) => self.open_list(),

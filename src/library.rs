@@ -68,10 +68,19 @@ pub fn new_chapter(book: &Path, title: &str) -> io::Result<PathBuf> {
     Ok(path)
 }
 
+/// Makes an empty book folder named `name` in `library`.
+pub fn new_book(library: &Path, name: &str) -> io::Result<PathBuf> {
+    let path = library.join(valid(name)?);
+    std::fs::create_dir_all(library)?;
+    std::fs::create_dir(&path)?;
+    Ok(path)
+}
+
 /// An action in the list waiting for a name typed, or for Enter.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Ask {
     NewChapter,
+    NewBook,
 }
 
 /// Chapter files an action renamed (`Some`) or deleted (`None`).
@@ -141,6 +150,7 @@ impl Picker {
         match (&self.error, &self.ask) {
             (Some(e), _) => e.clone(),
             (_, Some(Ask::NewChapter)) => format!("New chapter: {}", self.name),
+            (_, Some(Ask::NewBook)) => format!("New book: {}", self.name),
             (_, None) => self.query.clone(),
         }
     }
@@ -157,6 +167,11 @@ impl Picker {
             Some(Ask::NewChapter) => {
                 let book = self.book.as_deref().ok_or_else(|| refuse("Make a book first"))?;
                 Ok((Vec::new(), Some(new_chapter(book, &self.name)?)))
+            }
+            Some(Ask::NewBook) => {
+                let book = new_book(&self.library, &self.name)?;
+                *self = Self::new(std::mem::take(&mut self.library), Some(book), None);
+                Ok(Default::default())
             }
             None => Ok(Default::default()),
         }

@@ -102,3 +102,24 @@ fn new_chapter_comes_after_the_last() {
     none.name = "Ash".into();
     assert!(none.answer().is_err());
 }
+
+#[test]
+fn new_book_shows_it_empty() {
+    let lib = library("new-book");
+    let mut p = Picker::new(lib.clone(), Some(lib.join("Ashes")), None);
+    p.ask(Ask::NewBook);
+    p.name = "Cinder".into();
+    assert_eq!(p.line(), "New book: Cinder");
+    assert_eq!(p.answer().unwrap(), (vec![], None));
+    assert!(lib.join("Cinder").is_dir());
+    assert_eq!(
+        (p.book_name(), &p.ask, labels(&p)),
+        ("Cinder".into(), &None, vec!["Ashes", "Bloom"])
+    );
+
+    p.ask(Ask::NewBook);
+    p.name = "Bloom".into();
+    assert!(p.answer().is_err());
+    let fresh = lib.join("fresh");
+    assert_eq!(novelist::library::new_book(&fresh, "A").unwrap(), fresh.join("A"));
+}
