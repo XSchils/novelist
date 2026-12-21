@@ -36,16 +36,16 @@ fn markers(from: Style, to: Style) -> &'static str {
 }
 
 fn paragraph(p: &Paragraph) -> String {
-    let (mut out, mut at, mut style) = (String::new(), 0, Style::default());
-    for r in p.runs() {
-        out += markers(style, r.style);
-        p.text()[at..at + r.len].chars().for_each(|c| {
+    let (mut out, mut style) = (String::new(), Style::default());
+    for (r, s) in p.spans() {
+        out += markers(style, s);
+        p.text()[r].chars().for_each(|c| {
             if matches!(c, '*' | '\\') {
                 out.push('\\');
             }
             out.push(c);
         });
-        (at, style) = (at + r.len, r.style);
+        style = s;
     }
     out + markers(style, Style::default())
 }

@@ -93,17 +93,16 @@ fn build(
             l.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
         }
         // Runs are in bytes; DirectWrite ranges are in UTF-16 units.
-        let (mut at, mut start) = (0, 0);
-        for r in p.runs() {
-            let length = p.text()[at..at + r.len].encode_utf16().count() as u32;
+        let mut start = 0;
+        for (r, style) in p.spans() {
+            let length = p.text()[r].encode_utf16().count() as u32;
             let range = DWRITE_TEXT_RANGE { startPosition: start, length };
-            if r.style.bold {
+            if style.bold {
                 l.SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, range)?;
             }
-            if r.style.italic {
+            if style.italic {
                 l.SetFontStyle(DWRITE_FONT_STYLE_ITALIC, range)?;
             }
-            at += r.len;
             start += length;
         }
         measured(l)

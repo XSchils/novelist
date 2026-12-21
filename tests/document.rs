@@ -12,15 +12,7 @@ fn texts(d: &Document) -> Vec<&str> {
 /// Runs as (text, style) so failures are readable.
 fn runs(d: &Document, para: usize) -> Vec<(&str, Style)> {
     let p = &d.paragraphs()[para];
-    let mut at = 0;
-    p.runs()
-        .iter()
-        .map(|r| {
-            let s = &p.text()[at..at + r.len];
-            at += r.len;
-            (s, r.style)
-        })
-        .collect()
+    p.spans().map(|(r, s)| (&p.text()[r], s)).collect()
 }
 
 fn doc(paras: &[&str]) -> Document {
