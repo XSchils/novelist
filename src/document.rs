@@ -15,6 +15,15 @@ pub enum Format {
     Italic,
 }
 
+impl Format {
+    fn of(self, s: &mut Style) -> &mut bool {
+        match self {
+            Format::Bold => &mut s.bold,
+            Format::Italic => &mut s.italic,
+        }
+    }
+}
+
 /// `len` bytes of text in one style. A paragraph's runs cover its text exactly,
 /// with no empty runs and no two neighbours in the same style.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,22 +132,15 @@ impl Paragraph {
         self.runs.iter().all(|r| {
             let start = end;
             end += r.len;
-            end <= range.start
-                || start >= range.end
-                || match f {
-                    Format::Bold => r.style.bold,
-                    Format::Italic => r.style.italic,
-                }
+            let mut style = r.style;
+            end <= range.start || start >= range.end || *f.of(&mut style)
         })
     }
 
     fn set_format(&mut self, range: Range<usize>, f: Format, on: bool) {
         let tail = split_runs(&mut self.runs, range.end);
         let mut mid = split_runs(&mut self.runs, range.start);
-        mid.iter_mut().for_each(|r| match f {
-            Format::Bold => r.style.bold = on,
-            Format::Italic => r.style.italic = on,
-        });
+        mid.iter_mut().for_each(|r| *f.of(&mut r.style) = on);
         self.runs.extend(mid);
         self.runs.extend(tail);
         normalize(&mut self.runs);

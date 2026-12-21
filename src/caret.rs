@@ -261,16 +261,12 @@ pub fn highlight(
     let text = doc.paragraphs()[para].text();
     // A scene break's layout holds `* * *`, so take the length from the layout.
     let len: u32 = lines.iter().map(|m| m.length).sum();
-    let a = if s.para == para {
-        to_u16(text, s.offset)
-    } else {
-        0
-    };
-    let b = if e.para == para {
-        to_u16(text, e.offset)
-    } else {
-        len
-    };
+    let a = (s.para == para)
+        .then(|| to_u16(text, s.offset))
+        .unwrap_or(0);
+    let b = (e.para == para)
+        .then(|| to_u16(text, e.offset))
+        .unwrap_or(len);
     let mut v = Vec::new();
     if a < b {
         let mut n = 0;

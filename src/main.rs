@@ -201,9 +201,7 @@ impl App {
             (VK_DELETE, _) => self.erase(if ctrl { Move::WordRight } else { Move::Right }),
             (VK_Z, true) => self.undo(shift),
             (VK_Y, true) => self.undo(true),
-            (VK_C, true) => {
-                self.copy();
-            }
+            (VK_C, true) => _ = self.copy(),
             (VK_X, true) => {
                 if self.copy() {
                     self.edit("", None);
@@ -625,17 +623,17 @@ impl App {
             let px = 1.0 / self.scale();
             let snap = |v: f32| (v * px).round() / px;
             let x = self.column_x();
+            let at = |y| Vector2 {
+                x: snap(x),
+                y: snap(y),
+            };
             // Include paragraphs reaching into the top margin.
             let (mut i, mut y) = self.walk_back(0.0);
             rt.BeginDraw();
             rt.Clear(Some(&PAPER));
             while i < self.doc.paragraphs().len() && y < h {
                 if let Some((title, _)) = self.heading.as_ref().filter(|_| i == 0) {
-                    let at = Vector2 {
-                        x: snap(x),
-                        y: snap(y),
-                    };
-                    rt.DrawTextLayout(at, title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                    rt.DrawTextLayout(at(y), title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                 }
                 y += self.head(i);
                 let (l, height) = self.layouts.get(&self.doc, i).clone();
@@ -650,15 +648,7 @@ impl App {
                         &mark,
                     );
                 }
-                rt.DrawTextLayout(
-                    Vector2 {
-                        x: snap(x),
-                        y: snap(y),
-                    },
-                    &l,
-                    &brush,
-                    D2D1_DRAW_TEXT_OPTIONS_NONE,
-                );
+                rt.DrawTextLayout(at(y), &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                 if i == self.sel.caret.pos.para {
                     let (cx, cy) = self.sel.caret.point(&self.doc, &mut self.layouts);
                     // From the ascent to the descent, two device pixels wide.

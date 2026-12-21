@@ -30,6 +30,10 @@ windows = { version = "0.101", features = [
     "Win32_System_Threading",
 ] }
 
+[lints.clippy]
+# Compact `cond.then(..).unwrap_or(..)` is preferred over multi-line if/else.
+obfuscated_if_else = "allow"
+
 [profile.release]
 lto = true
 codegen-units = 1
