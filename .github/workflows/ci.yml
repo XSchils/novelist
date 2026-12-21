@@ -22,4 +22,11 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
       - run: cargo build --release
+      - name: Exe size budget (3 MB)
+        run: |
+          $size = (Get-Item target/release/novelist.exe).Length
+          "novelist.exe is $size bytes"
+          if ($size -gt 3MB) { throw "novelist.exe is over 3 MB" }
+      - name: Keystroke and memory budget
+        run: cargo test --release --test budget -- --nocapture
       - run: cargo deny check

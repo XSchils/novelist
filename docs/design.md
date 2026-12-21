@@ -124,8 +124,14 @@ needs a reason tied to goal 1.
 
 ## Budgets
 
-The CI budget job enforces these, and the spike or v1.0.0 measurements
-update them.
+CI enforces the exe size and runs a headless benchmark (`tests/budget.rs`,
+release build): 1,000 edits to a 10k-word chapter through the model,
+history and layout, each with a screenful laid out. It fails when an
+edit's p99 passes one frame or memory passes the limits below. Without
+Direct2D loaded those memory limits are loose, so they catch big leaks
+(say a chapter copy per undo step) rather than small growth. Idle CPU and
+cold start need the window, so they are measured by hand. The spike or
+v1.0.0 measurements update the numbers.
 
 - Release exe: 3 MB or less.
 - Idle CPU: 0%.
