@@ -8,6 +8,7 @@ use windows::core::{Result, w};
 pub const FONT_SIZE: f32 = 20.0;
 /// Height of every line, in DIPs.
 pub const LINE: f32 = FONT_SIZE * 1.5;
+const TITLE_SIZE: f32 = FONT_SIZE * 1.6;
 
 pub struct Layouts {
     dw: IDWriteFactory,
@@ -48,6 +49,31 @@ impl Layouts {
         if width != self.width {
             self.width = width;
             self.cache.clear();
+        }
+    }
+
+    /// The chapter title at the column width: centred, larger, with its own
+    /// line height. Returns it and its height.
+    pub fn title(&self, text: &str) -> Result<(IDWriteTextLayout, f32)> {
+        let text: Vec<u16> = text.encode_utf16().collect();
+        unsafe {
+            let l = self
+                .dw
+                .CreateTextLayout(&text, &self.format, self.width, f32::MAX)?;
+            let all = DWRITE_TEXT_RANGE {
+                startPosition: 0,
+                length: text.len() as u32,
+            };
+            l.SetFontSize(TITLE_SIZE, all)?;
+            l.SetLineSpacing(
+                DWRITE_LINE_SPACING_METHOD_UNIFORM,
+                TITLE_SIZE * 1.25,
+                TITLE_SIZE,
+            )?;
+            l.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
+            let mut m = DWRITE_TEXT_METRICS::default();
+            l.GetMetrics(&mut m)?;
+            Ok((l, m.height))
         }
     }
 

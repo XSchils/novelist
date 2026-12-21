@@ -11,7 +11,11 @@ use novelist::scroll::{GAP, Scroll};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::Graphics::Gdi::{InvalidateRect, ValidateRect};
+use windows::Win32::Graphics::DirectWrite::IDWriteTextLayout;
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, InvalidateRect, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+    ValidateRect,
+};
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::*;
@@ -21,9 +25,10 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Result, w};
 use windows_numerics::Vector2;
 
-/// Widest text column, in DIPs.
+/// Widest text column, in DIPs: about 70 characters of the body font.
 const COLUMN: f32 = 680.0;
-const MARGIN: f32 = 60.0;
+/// Space above and below the text, and the least beside it, in DIPs.
+const MARGIN: f32 = 3.0 * LINE;
 const fn rgb(r: f32, g: f32, b: f32) -> D2D1_COLOR_F {
     D2D1_COLOR_F { r, g, b, a: 1.0 }
 }
@@ -59,6 +64,9 @@ struct App {
     clicks: (usize, i32, i32, i32),
     /// Wheel distance not yet scrolled, in DIPs.
     pending: f32,
+    title: String,
+    /// The title's layout and the space it takes above paragraph 0.
+    heading: Option<(IDWriteTextLayout, f32)>,
 }
 
 impl App {
@@ -77,6 +85,19 @@ impl App {
         )
     }
 
+    /// Space above paragraph `i`'s text inside its block: the title's, for paragraph 0.
+    fn head(&self, i: usize) -> f32 {
+        match &self.heading {
+            Some((_, h)) if i == 0 => *h,
+            _ => 0.0,
+        }
+    }
+
+    /// Paragraph `i`'s height with the title, without the gap below.
+    fn tall(&mut self, i: usize) -> f32 {
+        self.layouts.get(&self.doc, i).1 + self.head(i)
+    }
+
     /// The text column's left edge, in view DIPs.
     fn column_x(&self) -> f32 {
         ((self.view().0 - self.layouts.width()) / 2.0).max(0.0)
@@ -84,11 +105,12 @@ impl App {
 
     /// Moves `delta` DIPs and returns how far it really moved.
     fn scroll_by(&mut self, delta: f32) -> f32 {
-        let view = self.view().1;
+        let (view, head) = (self.view().1, self.head(0));
         let (doc, layouts) = (&self.doc, &mut self.layouts);
         let n = doc.paragraphs().len();
-        self.scroll
-            .scroll_by(delta, view, n, |i| layouts.get(doc, i).1)
+        self.scroll.scroll_by(delta, view, n, |i| {
+            layouts.get(doc, i).1 + if i == 0 { head } else { 0.0 }
+        })
     }
 
     fn resize(&mut self) {
@@ -96,6 +118,12 @@ impl App {
         self.rt = None;
         self.layouts
             .set_width((self.view().0 - 2.0 * MARGIN).clamp(100.0, COLUMN));
+        self.heading = Some(
+            self.layouts
+                .title(&self.title)
+                .map(|(l, h)| (l, h + 2.0 * LINE))
+                .expect("DirectWrite layout"),
+        );
         self.scroll_by(0.0);
         self.invalidate();
     }
@@ -320,21 +348,22 @@ impl App {
     /// few screens away (walking further would lay out the whole chapter).
     fn caret_top(&mut self) -> f32 {
         let far = 3.0 * self.view().1;
-        let (doc, layouts) = (&self.doc, &mut self.layouts);
         let target = self.sel.caret.pos.para;
         let (mut i, mut y) = (self.scroll.para, MARGIN - self.scroll.offset);
         while i < target && y < far {
-            y += layouts.get(doc, i).1 + GAP;
+            y += self.tall(i) + GAP;
             i += 1;
         }
         while i > target && y > -far {
             i -= 1;
-            y -= layouts.get(doc, i).1 + GAP;
+            y -= self.tall(i) + GAP;
         }
         match i.cmp(&target) {
             std::cmp::Ordering::Less => f32::INFINITY,
             std::cmp::Ordering::Greater => f32::NEG_INFINITY,
-            std::cmp::Ordering::Equal => y + self.sel.caret.point(doc, layouts).1,
+            std::cmp::Ordering::Equal => {
+                y + self.head(i) + self.sel.caret.point(&self.doc, &mut self.layouts).1
+            }
         }
     }
 
@@ -348,7 +377,9 @@ impl App {
                 para: self.sel.caret.pos.para,
                 offset: 0.0,
             };
-            MARGIN + self.sel.caret.point(&self.doc, &mut self.layouts).1 + LINE / 2.0 - h / 2.0
+            let head = self.head(self.sel.caret.pos.para);
+            MARGIN + head + self.sel.caret.point(&self.doc, &mut self.layouts).1 + LINE / 2.0
+                - h / 2.0
         } else if top < MARGIN {
             top - MARGIN
         } else if top + LINE > h - MARGIN {
@@ -366,12 +397,12 @@ impl App {
     fn hit(&mut self, (px, py): (f32, f32)) -> Caret {
         let x = self.column_x();
         let (mut i, mut y) = self.walk_back(py);
-        let (doc, layouts) = (&self.doc, &mut self.layouts);
-        while i + 1 < doc.paragraphs().len() && py >= y + layouts.get(doc, i).1 + GAP {
-            y += layouts.get(doc, i).1 + GAP;
+        while i + 1 < self.doc.paragraphs().len() && py >= y + self.tall(i) + GAP {
+            y += self.tall(i) + GAP;
             i += 1;
         }
-        Caret::hit(doc, layouts, i, px - x, py - y)
+        let y = y + self.head(i);
+        Caret::hit(&self.doc, &mut self.layouts, i, px - x, py - y)
     }
 
     /// Steps back from the scroll anchor to the first paragraph whose top is
@@ -380,7 +411,7 @@ impl App {
         let (mut i, mut y) = (self.scroll.para, MARGIN - self.scroll.offset);
         while i > 0 && py < y {
             i -= 1;
-            y -= self.layouts.get(&self.doc, i).1 + GAP;
+            y -= self.tall(i) + GAP;
         }
         (i, y)
     }
@@ -513,6 +544,14 @@ impl App {
             rt.BeginDraw();
             rt.Clear(Some(&PAPER));
             while i < self.doc.paragraphs().len() && y < h {
+                if let Some((title, _)) = self.heading.as_ref().filter(|_| i == 0) {
+                    let at = Vector2 {
+                        x: snap(x),
+                        y: snap(y),
+                    };
+                    rt.DrawTextLayout(at, title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                }
+                y += self.head(i);
                 let (l, height) = self.layouts.get(&self.doc, i).clone();
                 for [l, t, r, b] in highlight(&self.doc, &mut self.layouts, i, self.sel.range()) {
                     rt.FillRectangle(
@@ -592,13 +631,46 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
 }
 
 // ponytail: plain-text loader (paragraphs split by blank lines) to try the renderer; #16 replaces it.
-fn load() -> Document {
-    let text = std::env::args_os()
-        .nth(1)
+/// The chapter and its title, the file name without its `NNN ` order prefix.
+fn load() -> (String, Document) {
+    let path = std::env::args_os().nth(1).map(std::path::PathBuf::from);
+    let title = path
+        .as_ref()
+        .and_then(|p| p.file_stem())
+        .map(|s| s.to_string_lossy())
+        .map_or("Untitled".into(), |s| {
+            s.trim_start_matches(|c: char| c.is_ascii_digit())
+                .trim_start()
+                .to_owned()
+        });
+    let text = path
         .and_then(|p| std::fs::read_to_string(p).ok())
         .unwrap_or_default()
         .replace("\r\n", "\n");
-    Document::from_paragraphs(text.split("\n\n").map(Paragraph::new).collect())
+    let doc = Document::from_paragraphs(text.split("\n\n").map(Paragraph::new).collect());
+    (title, doc)
+}
+
+/// Covers the whole monitor the window is on, taskbar included.
+fn fill(hwnd: HWND) {
+    unsafe {
+        let mut mi = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
+            let r = mi.rcMonitor;
+            let _ = SetWindowPos(
+                hwnd,
+                None,
+                r.left,
+                r.top,
+                r.right - r.left,
+                r.bottom - r.top,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+        }
+    }
 }
 
 fn main() -> Result<()> {
@@ -620,7 +692,8 @@ fn main() -> Result<()> {
             WINDOW_EX_STYLE::default(),
             class,
             w!("Novelist"),
-            WS_OVERLAPPEDWINDOW,
+            // No title bar or border: fill() makes it the whole screen.
+            WS_POPUP,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
@@ -630,12 +703,13 @@ fn main() -> Result<()> {
             Some(instance),
             None,
         )?;
+        let (title, doc) = load();
         APP.with(|a| {
             *a.borrow_mut() = Some(App {
                 hwnd,
                 d2d,
                 rt: None,
-                doc: load(),
+                doc,
                 layouts,
                 scroll: Scroll::default(),
                 sel: Selection::default(),
@@ -645,9 +719,12 @@ fn main() -> Result<()> {
                 mouse: (0.0, 0.0),
                 clicks: (0, 0, 0, 0),
                 pending: 0.0,
+                title,
+                heading: None,
             })
         });
-        with_app(App::resize);
+        // Sends WM_SIZE, which lays out the page.
+        fill(hwnd);
         let _ = ShowWindow(hwnd, SW_SHOWDEFAULT);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
@@ -680,21 +757,10 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         WM_KEYDOWN => with_app(|a| a.key(VIRTUAL_KEY(wparam.0 as u16)))
             .unwrap_or(false)
             .then_some(()),
-        WM_DPICHANGED => {
+        WM_DPICHANGED | WM_DISPLAYCHANGE => {
             // The render target is rebuilt at the new DPI on the next paint.
-            with_app(|a| a.rt = None);
-            let r = unsafe { &*(lparam.0 as *const RECT) };
-            unsafe {
-                let _ = SetWindowPos(
-                    hwnd,
-                    None,
-                    r.left,
-                    r.top,
-                    r.right - r.left,
-                    r.bottom - r.top,
-                    SWP_NOZORDER | SWP_NOACTIVATE,
-                );
-            }
+            with_app(App::resize);
+            fill(hwnd);
             Some(())
         }
         _ => None,
