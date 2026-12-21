@@ -217,12 +217,12 @@ impl Selection {
 
     /// Typing: replaces the selection with `text` (where `\n` splits the
     /// paragraph) in the style before it, leaving the caret after it.
-    pub fn replace(&mut self, text: &str, doc: &mut Document, layouts: &mut Layouts) {
+    /// Its layouts are left stale: `History::change` drops them.
+    pub fn replace(&mut self, text: &str, doc: &mut Document) {
         let (s, e) = self.range();
         let style = doc.paragraphs()[s.para].style_at(s.offset);
         doc.delete(s, e);
         let end = doc.insert(s, text, style);
-        layouts.replace(s.para..e.para + 1, end.para - s.para + 1);
         *self = Selection::at(Caret::at(end));
     }
 

@@ -35,7 +35,7 @@ impl Ed {
             &mut self.sel,
             group,
             self.t,
-            |d, l, s| s.replace(text, d, l),
+            |d, s| s.replace(text, d),
         );
     }
 
@@ -45,11 +45,12 @@ impl Ed {
     }
 
     fn undo(&mut self) -> Option<usize> {
-        self.h.undo(&mut self.doc, &mut self.l, &mut self.sel)
+        self.h
+            .undo(false, &mut self.doc, &mut self.l, &mut self.sel)
     }
 
     fn redo(&mut self) -> Option<usize> {
-        self.h.redo(&mut self.doc, &mut self.l, &mut self.sel)
+        self.h.undo(true, &mut self.doc, &mut self.l, &mut self.sel)
     }
 
     fn texts(&self) -> Vec<&str> {
@@ -147,7 +148,7 @@ fn formatting_is_undoable_and_keeps_the_selection() {
         caret: Caret::at(Pos::new(1, 2)),
     };
     let sel = e.sel;
-    e.h.change(&mut e.doc, &mut e.l, &mut e.sel, None, e.t, |d, _, s| {
+    e.h.change(&mut e.doc, &mut e.l, &mut e.sel, None, e.t, |d, s| {
         let (a, b) = s.range();
         d.toggle_format(a, b, Format::Bold);
     });

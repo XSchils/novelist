@@ -70,14 +70,24 @@ struct App {
 }
 
 impl App {
+    /// DIPs per device pixel.
+    fn scale(&self) -> f32 {
+        96.0 / unsafe { GetDpiForWindow(self.hwnd) } as f32
+    }
+
     /// Client size in DIPs.
     fn view(&self) -> (f32, f32) {
         let mut rc = RECT::default();
-        unsafe {
-            let _ = GetClientRect(self.hwnd, &mut rc);
-            let scale = 96.0 / GetDpiForWindow(self.hwnd) as f32;
-            (rc.right as f32 * scale, rc.bottom as f32 * scale)
-        }
+        let _ = unsafe { GetClientRect(self.hwnd, &mut rc) };
+        (
+            rc.right as f32 * self.scale(),
+            rc.bottom as f32 * self.scale(),
+        )
+    }
+
+    /// The text column's left edge, in view DIPs.
+    fn column_x(&self) -> f32 {
+        ((self.view().0 - self.layouts.width()) / 2.0).max(0.0)
     }
 
     /// Moves `delta` DIPs and returns how far it really moved.
@@ -220,7 +230,7 @@ impl App {
             &mut self.sel,
             group,
             Instant::now(),
-            |doc, layouts, sel| sel.replace(text, doc, layouts),
+            |doc, sel| sel.replace(text, doc),
         );
         self.settle(start);
     }
@@ -228,18 +238,8 @@ impl App {
     /// Ctrl+Z, or with `redo` Ctrl+Y and Ctrl+Shift+Z.
     fn undo(&mut self, redo: bool) -> bool {
         self.release();
-        let (h, doc, layouts, sel) = (
-            &mut self.history,
-            &mut self.doc,
-            &mut self.layouts,
-            &mut self.sel,
-        );
-        let start = if redo {
-            h.redo(doc, layouts, sel)
-        } else {
-            h.undo(doc, layouts, sel)
-        };
-        if let Some(start) = start {
+        let (doc, layouts, sel) = (&mut self.doc, &mut self.layouts, &mut self.sel);
+        if let Some(start) = self.history.undo(redo, doc, layouts, sel) {
             self.settle(start);
         }
         true
@@ -320,7 +320,7 @@ impl App {
 
     /// The caret nearest a point in view DIPs.
     fn hit(&mut self, (px, py): (f32, f32)) -> Caret {
-        let x = ((self.view().0 - self.layouts.width()) / 2.0).max(0.0);
+        let x = self.column_x();
         let (mut i, mut y) = self.walk_back(py);
         let (doc, layouts) = (&self.doc, &mut self.layouts);
         while i + 1 < doc.paragraphs().len() && py >= y + layouts.get(doc, i).1 + GAP {
@@ -341,17 +341,21 @@ impl App {
         (i, y)
     }
 
+    /// A mouse message's point in device pixels.
+    fn pixel(lparam: LPARAM) -> (i32, i32) {
+        (lparam.0 as i16 as i32, (lparam.0 >> 16) as i16 as i32)
+    }
+
     /// A mouse message's point in view DIPs.
     fn point(&self, lparam: LPARAM) -> (f32, f32) {
-        let scale = 96.0 / unsafe { GetDpiForWindow(self.hwnd) } as f32;
-        let (x, y) = (lparam.0 as i16, (lparam.0 >> 16) as i16);
-        (x as f32 * scale, y as f32 * scale)
+        let (x, y) = Self::pixel(lparam);
+        (x as f32 * self.scale(), y as f32 * self.scale())
     }
 
     /// A left click; the second and third in quick succession select the word
     /// and the paragraph, and Shift+click extends the selection.
     fn press(&mut self, lparam: LPARAM) {
-        let (x, y) = (lparam.0 as i16 as i32, (lparam.0 >> 16) as i16 as i32);
+        let (x, y) = Self::pixel(lparam);
         let (n, t0, x0, y0) = self.clicks;
         let t = unsafe { GetMessageTime() };
         let near = unsafe {
@@ -455,11 +459,11 @@ impl App {
                 self.rt = Some((rt, brush, mark));
             }
             let (rt, brush, mark) = self.rt.clone().unwrap();
-            let (w, h) = self.view();
+            let h = self.view().1;
             // Whole device pixels, so scrolled glyphs reuse their cached rasterisation.
-            let px = GetDpiForWindow(self.hwnd) as f32 / 96.0;
+            let px = 1.0 / self.scale();
             let snap = |v: f32| (v * px).round() / px;
-            let x = ((w - self.layouts.width()) / 2.0).max(0.0);
+            let x = self.column_x();
             // Include paragraphs reaching into the top margin.
             let (mut i, mut y) = self.walk_back(0.0);
             rt.BeginDraw();

@@ -77,7 +77,7 @@ impl History {
         sel: &mut Selection,
         group: Option<Group>,
         now: Instant,
-        edit: impl FnOnce(&mut Document, &mut Layouts, &mut Selection),
+        edit: impl FnOnce(&mut Document, &mut Selection),
     ) {
         let sel_before = match group {
             Some(Group::Deleting) => Selection::at(Caret::at(sel.anchor)),
@@ -85,7 +85,7 @@ impl History {
         };
         let (s, e) = sel.range();
         let before = doc.paragraphs()[s.para..=e.para].to_vec();
-        edit(doc, layouts, sel);
+        edit(doc, sel);
         let after = doc.paragraphs()[s.para..=sel.range().1.para].to_vec();
         // Say Backspace at the document's start: nothing to undo.
         if after == before {
@@ -111,53 +111,25 @@ impl History {
         self.open = group.map(|g| (g, now));
     }
 
-    /// Undoes the last step. Returns the first paragraph it changed.
+    /// Undoes the last step, or with `redo` redoes the last undone one.
+    /// Returns the first paragraph it changed.
     pub fn undo(
         &mut self,
+        redo: bool,
         doc: &mut Document,
         layouts: &mut Layouts,
         sel: &mut Selection,
     ) -> Option<usize> {
-        move_step(
-            &mut self.undo,
-            &mut self.redo,
-            doc,
-            layouts,
-            sel,
-            &mut self.open,
-        )
+        let (from, to) = if redo {
+            (&mut self.redo, &mut self.undo)
+        } else {
+            (&mut self.undo, &mut self.redo)
+        };
+        let mut step = from.pop()?;
+        *sel = step.flip(doc, layouts);
+        self.open = None;
+        let at = step.at;
+        to.push(step);
+        Some(at)
     }
-
-    /// Redoes the last undone step. Returns the first paragraph it changed.
-    pub fn redo(
-        &mut self,
-        doc: &mut Document,
-        layouts: &mut Layouts,
-        sel: &mut Selection,
-    ) -> Option<usize> {
-        move_step(
-            &mut self.redo,
-            &mut self.undo,
-            doc,
-            layouts,
-            sel,
-            &mut self.open,
-        )
-    }
-}
-
-fn move_step(
-    from: &mut Vec<Step>,
-    to: &mut Vec<Step>,
-    doc: &mut Document,
-    layouts: &mut Layouts,
-    sel: &mut Selection,
-    open: &mut Option<(Group, Instant)>,
-) -> Option<usize> {
-    let mut step = from.pop()?;
-    *sel = step.flip(doc, layouts);
-    *open = None;
-    let at = step.at;
-    to.push(step);
-    Some(at)
 }
