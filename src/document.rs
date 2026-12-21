@@ -15,15 +15,6 @@ pub enum Format {
     Italic,
 }
 
-impl Style {
-    pub fn has(self, f: Format) -> bool {
-        match f {
-            Format::Bold => self.bold,
-            Format::Italic => self.italic,
-        }
-    }
-}
-
 /// `len` bytes of text in one style. A paragraph's runs cover its text exactly,
 /// with no empty runs and no two neighbours in the same style.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,6 +64,19 @@ impl Paragraph {
         self.kind
     }
 
+    /// The style typing at `offset` takes: that of the text before it, or
+    /// after it at the paragraph's start.
+    pub fn style_at(&self, offset: usize) -> Style {
+        let mut end = 0;
+        self.runs
+            .iter()
+            .find(|r| {
+                end += r.len;
+                end >= offset
+            })
+            .map_or(Style::default(), |r| r.style)
+    }
+
     /// Appends styled text; how a loader builds a paragraph.
     pub fn push(&mut self, s: &str, style: Style) {
         self.insert(self.text.len(), s, style);
@@ -119,7 +123,12 @@ impl Paragraph {
         self.runs.iter().all(|r| {
             let start = end;
             end += r.len;
-            end <= range.start || start >= range.end || r.style.has(f)
+            end <= range.start
+                || start >= range.end
+                || match f {
+                    Format::Bold => r.style.bold,
+                    Format::Italic => r.style.italic,
+                }
         })
     }
 

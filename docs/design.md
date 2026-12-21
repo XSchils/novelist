@@ -82,6 +82,12 @@ needs a reason tied to goal 1.
   The caret is steady, not blinking: a blink timer would break the 0% idle
   CPU budget. Moves that leave the caret off screen scroll just enough to
   show it, or centre it after a jump of more than a few screens.
+- **Selection** is an anchor plus the caret, so Shift with any move
+  extends it. A double- or triple-click selects a word or paragraph, and
+  dragging on from there extends by whole words or paragraphs, as in Word.
+  A drag in the top or bottom margin autoscrolls. Typing replaces the
+  selection and takes the style of the text before it. An edit drops only
+  the layouts of the paragraphs it touched.
 - **IME:** IMM32 first. Move to TSF only if IMM32 falls short.
 - **Rendering is event-driven:** nothing redraws without input, so idle
   CPU is 0%.

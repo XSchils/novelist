@@ -51,6 +51,15 @@ impl Layouts {
         }
     }
 
+    /// Paragraphs `old` were replaced by `count` others: drops their layouts.
+    pub fn replace(&mut self, old: std::ops::Range<usize>, count: usize) {
+        if old.start < self.cache.len() {
+            let end = old.end.min(self.cache.len());
+            self.cache
+                .splice(old.start..end, std::iter::repeat_n(None, count));
+        }
+    }
+
     /// Paragraph `i`'s layout and height.
     pub fn get(&mut self, doc: &Document, i: usize) -> &(IDWriteTextLayout, f32) {
         self.cache.resize(doc.paragraphs().len(), None);

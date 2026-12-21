@@ -2,8 +2,8 @@
 
 use std::cell::RefCell;
 
-use novelist::caret::{Caret, Move};
-use novelist::document::{Document, Paragraph};
+use novelist::caret::{Caret, Move, Selection, Unit, around, highlight};
+use novelist::document::{Document, Paragraph, Pos};
 use novelist::layout::{FONT_SIZE, LINE, Layouts};
 use novelist::scroll::{GAP, Scroll};
 use windows::Win32::Foundation::*;
@@ -32,16 +32,36 @@ const INK: D2D1_COLOR_F = D2D1_COLOR_F {
     b: 0.13,
     a: 1.0,
 };
+/// Selected text's background.
+const MARK: D2D1_COLOR_F = D2D1_COLOR_F {
+    r: 0.78,
+    g: 0.85,
+    b: 0.96,
+    a: 1.0,
+};
 const SCROLL_TIMER: usize = 1;
+const DRAG_TIMER: usize = 2;
 
 struct App {
     hwnd: HWND,
     d2d: ID2D1Factory,
-    rt: Option<(ID2D1HwndRenderTarget, ID2D1SolidColorBrush)>,
+    rt: Option<(
+        ID2D1HwndRenderTarget,
+        ID2D1SolidColorBrush,
+        ID2D1SolidColorBrush,
+    )>,
     doc: Document,
     layouts: Layouts,
     scroll: Scroll,
-    caret: Caret,
+    sel: Selection,
+    /// While the left button is down: what it selects by, and the unit first clicked.
+    drag: Option<(Unit, (Pos, Pos))>,
+    /// The pointer during a drag, in view DIPs.
+    mouse: (f32, f32),
+    /// A UTF-16 high surrogate waiting for its WM_CHAR partner.
+    surrogate: u16,
+    /// Click count (1-3), time and pixel position of the last click.
+    clicks: (usize, i32, i32, i32),
     /// Wheel distance not yet scrolled, in DIPs.
     pending: f32,
 }
@@ -123,9 +143,11 @@ impl App {
         self.invalidate();
     }
 
-    /// Handles a navigation key; false for any other key.
+    /// Handles a navigation key, with Shift extending the selection, and
+    /// Ctrl+A; false for any other key.
     fn key(&mut self, vk: VIRTUAL_KEY) -> bool {
         let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
+        let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
         let mv = match (vk, ctrl) {
             (VK_LEFT, false) => Move::Left,
             (VK_RIGHT, false) => Move::Right,
@@ -137,21 +159,70 @@ impl App {
             (VK_END, true) => Move::DocEnd,
             (VK_UP, _) => Move::Up,
             (VK_DOWN, _) => Move::Down,
-            (VK_PRIOR, _) => return self.page(Move::Up),
-            (VK_NEXT, _) => return self.page(Move::Down),
+            (VK_PRIOR, _) => return self.page(Move::Up, shift),
+            (VK_NEXT, _) => return self.page(Move::Down, shift),
+            (VK_DELETE, _) => {
+                self.erase(if ctrl { Move::WordRight } else { Move::Right });
+                return true;
+            }
+            (VK_A, true) => {
+                self.sel = Selection::at(Caret::default());
+                self.sel
+                    .apply(Move::DocEnd, true, &self.doc, &mut self.layouts);
+                self.invalidate();
+                return true;
+            }
             _ => return false,
         };
-        self.caret.apply(mv, &self.doc, &mut self.layouts);
+        self.sel.apply(mv, shift, &self.doc, &mut self.layouts);
         self.reveal();
         true
     }
 
+    /// A typed UTF-16 unit: text, Enter or Backspace (Ctrl+Backspace by word).
+    fn char(&mut self, unit: u16) {
+        let text = match unit {
+            0x0D => "\n".to_string(),
+            0x08 => return self.erase(Move::Left),
+            0x7F => return self.erase(Move::WordLeft),
+            0xD800..=0xDBFF => return self.surrogate = unit,
+            0xDC00..=0xDFFF => String::from_utf16_lossy(&[self.surrogate, unit]),
+            // Other control characters come from Ctrl+key shortcuts.
+            ..0x20 => return,
+            _ => String::from_utf16_lossy(&[unit]),
+        };
+        self.edit(&text);
+    }
+
+    /// Delete or Backspace: removes the selection, or else up to where `mv` goes.
+    fn erase(&mut self, mv: Move) {
+        if self.sel.range().0 == self.sel.range().1 {
+            self.sel.apply(mv, true, &self.doc, &mut self.layouts);
+        }
+        self.edit("");
+    }
+
+    fn edit(&mut self, text: &str) {
+        // A drag's start may no longer exist.
+        self.release();
+        let start = self.sel.range().0.para;
+        self.sel.replace(text, &mut self.doc, &mut self.layouts);
+        // The view's top paragraph may be gone; reveal() scrolls back to the caret.
+        if self.scroll.para > start {
+            self.scroll = Scroll {
+                para: start,
+                offset: 0.0,
+            };
+        }
+        self.reveal();
+    }
+
     /// PgUp/PgDn: moves the caret a screen of lines and the view along with it.
-    fn page(&mut self, mv: Move) -> bool {
+    fn page(&mut self, mv: Move, extend: bool) -> bool {
         let lines = ((self.view().1 - 2.0 * MARGIN) / LINE).max(1.0) as usize;
         let before = self.caret_top();
         for _ in 0..lines {
-            self.caret.apply(mv, &self.doc, &mut self.layouts);
+            self.sel.apply(mv, extend, &self.doc, &mut self.layouts);
         }
         let after = self.caret_top();
         if before.is_finite() && after.is_finite() {
@@ -166,7 +237,7 @@ impl App {
     fn caret_top(&mut self) -> f32 {
         let far = 3.0 * self.view().1;
         let (doc, layouts) = (&self.doc, &mut self.layouts);
-        let target = self.caret.pos.para;
+        let target = self.sel.caret.pos.para;
         let (mut i, mut y) = (self.scroll.para, MARGIN - self.scroll.offset);
         while i < target && y < far {
             y += layouts.get(doc, i).1 + GAP;
@@ -179,7 +250,7 @@ impl App {
         match i.cmp(&target) {
             std::cmp::Ordering::Less => f32::INFINITY,
             std::cmp::Ordering::Greater => f32::NEG_INFINITY,
-            std::cmp::Ordering::Equal => y + self.caret.point(doc, layouts).1,
+            std::cmp::Ordering::Equal => y + self.sel.caret.point(doc, layouts).1,
         }
     }
 
@@ -190,10 +261,10 @@ impl App {
         let top = self.caret_top();
         let delta = if top.is_infinite() {
             self.scroll = Scroll {
-                para: self.caret.pos.para,
+                para: self.sel.caret.pos.para,
                 offset: 0.0,
             };
-            MARGIN + self.caret.point(&self.doc, &mut self.layouts).1 + LINE / 2.0 - h / 2.0
+            MARGIN + self.sel.caret.point(&self.doc, &mut self.layouts).1 + LINE / 2.0 - h / 2.0
         } else if top < MARGIN {
             top - MARGIN
         } else if top + LINE > h - MARGIN {
@@ -205,6 +276,110 @@ impl App {
         self.pending = 0.0;
         self.scroll_by(delta);
         self.invalidate();
+    }
+
+    /// The caret nearest a point in view DIPs.
+    fn hit(&mut self, (px, py): (f32, f32)) -> Caret {
+        let x = ((self.view().0 - self.layouts.width()) / 2.0).max(0.0);
+        let (mut i, mut y) = self.walk_back(py);
+        let (doc, layouts) = (&self.doc, &mut self.layouts);
+        while i + 1 < doc.paragraphs().len() && py >= y + layouts.get(doc, i).1 + GAP {
+            y += layouts.get(doc, i).1 + GAP;
+            i += 1;
+        }
+        Caret::hit(doc, layouts, i, px - x, py - y)
+    }
+
+    /// Steps back from the scroll anchor to the first paragraph whose top is
+    /// at or above `py` (view DIPs), or the first paragraph. Returns it and its top.
+    fn walk_back(&mut self, py: f32) -> (usize, f32) {
+        let (mut i, mut y) = (self.scroll.para, MARGIN - self.scroll.offset);
+        while i > 0 && py < y {
+            i -= 1;
+            y -= self.layouts.get(&self.doc, i).1 + GAP;
+        }
+        (i, y)
+    }
+
+    /// A mouse message's point in view DIPs.
+    fn point(&self, lparam: LPARAM) -> (f32, f32) {
+        let scale = 96.0 / unsafe { GetDpiForWindow(self.hwnd) } as f32;
+        let (x, y) = (lparam.0 as i16, (lparam.0 >> 16) as i16);
+        (x as f32 * scale, y as f32 * scale)
+    }
+
+    /// A left click; the second and third in quick succession select the word
+    /// and the paragraph, and Shift+click extends the selection.
+    fn press(&mut self, lparam: LPARAM) {
+        let (x, y) = (lparam.0 as i16 as i32, (lparam.0 >> 16) as i16 as i32);
+        let (n, t0, x0, y0) = self.clicks;
+        let t = unsafe { GetMessageTime() };
+        let near = unsafe {
+            (x - x0).abs() <= GetSystemMetrics(SM_CXDOUBLECLK) / 2
+                && (y - y0).abs() <= GetSystemMetrics(SM_CYDOUBLECLK) / 2
+                && t.wrapping_sub(t0) as u32 <= GetDoubleClickTime()
+        };
+        let n = if near { n % 3 + 1 } else { 1 };
+        self.clicks = (n, t, x, y);
+        self.mouse = self.point(lparam);
+        let to = self.hit(self.mouse);
+        let unit = [Unit::Char, Unit::Word, Unit::Para][n - 1];
+        let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
+        let from = if shift && n == 1 {
+            (self.sel.anchor, self.sel.anchor)
+        } else {
+            around(&self.doc, unit, to.pos)
+        };
+        self.drag = Some((unit, from));
+        unsafe { SetCapture(self.hwnd) };
+        self.drag_to();
+    }
+
+    fn drag_to(&mut self) {
+        if let Some((unit, from)) = self.drag {
+            let to = self.hit(self.mouse);
+            self.sel.select(&self.doc, unit, from, to);
+            self.invalidate();
+        }
+    }
+
+    fn mouse_move(&mut self, lparam: LPARAM) {
+        if self.drag.is_some() {
+            self.mouse = self.point(lparam);
+            self.drag_to();
+            if self.edge() != 0.0 {
+                unsafe { SetTimer(Some(self.hwnd), DRAG_TIMER, 15, None) };
+            }
+        }
+    }
+
+    /// How fast a drag autoscrolls, in DIPs per tick: faster the further the
+    /// pointer is into or past the top or bottom margin.
+    fn edge(&self) -> f32 {
+        let (y, h) = (self.mouse.1, self.view().1);
+        (y.min(MARGIN) - MARGIN + (y - (h - MARGIN)).max(0.0)) / 3.0
+    }
+
+    fn autoscroll(&mut self) {
+        let v = self.edge();
+        if self.drag.is_none() || v == 0.0 {
+            unsafe {
+                let _ = KillTimer(Some(self.hwnd), DRAG_TIMER);
+            }
+            return;
+        }
+        self.scroll_by(v);
+        self.drag_to();
+    }
+
+    fn release(&mut self) {
+        if self.drag.take().is_some() {
+            unsafe {
+                let _ = KillTimer(Some(self.hwnd), DRAG_TIMER);
+                // Sends WM_CAPTURECHANGED, which finds the app busy and is ignored.
+                let _ = ReleaseCapture();
+            }
+        }
     }
 
     fn invalidate(&self) {
@@ -236,25 +411,32 @@ impl App {
                     },
                 )?;
                 let brush = rt.CreateSolidColorBrush(&INK, None)?;
-                self.rt = Some((rt, brush));
+                let mark = rt.CreateSolidColorBrush(&MARK, None)?;
+                self.rt = Some((rt, brush, mark));
             }
-            let (rt, brush) = self.rt.clone().unwrap();
+            let (rt, brush, mark) = self.rt.clone().unwrap();
             let (w, h) = self.view();
             // Whole device pixels, so scrolled glyphs reuse their cached rasterisation.
             let px = GetDpiForWindow(self.hwnd) as f32 / 96.0;
             let snap = |v: f32| (v * px).round() / px;
             let x = ((w - self.layouts.width()) / 2.0).max(0.0);
-            // Start at the anchor, then step back over paragraphs reaching into the top margin.
-            let mut i = self.scroll.para;
-            let mut y = MARGIN - self.scroll.offset;
-            while i > 0 && y > 0.0 {
-                i -= 1;
-                y -= self.layouts.get(&self.doc, i).1 + GAP;
-            }
+            // Include paragraphs reaching into the top margin.
+            let (mut i, mut y) = self.walk_back(0.0);
             rt.BeginDraw();
             rt.Clear(Some(&PAPER));
             while i < self.doc.paragraphs().len() && y < h {
                 let (l, height) = self.layouts.get(&self.doc, i).clone();
+                for [l, t, r, b] in highlight(&self.doc, &mut self.layouts, i, self.sel.range()) {
+                    rt.FillRectangle(
+                        &D2D_RECT_F {
+                            left: snap(x + l),
+                            top: snap(y + t),
+                            right: snap(x + r),
+                            bottom: snap(y + b),
+                        },
+                        &mark,
+                    );
+                }
                 rt.DrawTextLayout(
                     Vector2 {
                         x: snap(x),
@@ -264,8 +446,8 @@ impl App {
                     &brush,
                     D2D1_DRAW_TEXT_OPTIONS_NONE,
                 );
-                if i == self.caret.pos.para {
-                    let (cx, cy) = self.caret.point(&self.doc, &mut self.layouts);
+                if i == self.sel.caret.pos.para {
+                    let (cx, cy) = self.sel.caret.point(&self.doc, &mut self.layouts);
                     // From the ascent to the descent, two device pixels wide.
                     let top = snap(y + cy + LINE * 0.8 - FONT_SIZE * 0.95);
                     let left = snap(x + cx);
@@ -321,7 +503,7 @@ fn main() -> Result<()> {
             hInstance: instance,
             lpszClassName: class,
             lpfnWndProc: Some(wndproc),
-            hCursor: LoadCursorW(None, IDC_ARROW)?,
+            hCursor: LoadCursorW(None, IDC_IBEAM)?,
             ..Default::default()
         });
         let hwnd = CreateWindowExW(
@@ -346,7 +528,11 @@ fn main() -> Result<()> {
                 doc: load(),
                 layouts,
                 scroll: Scroll::default(),
-                caret: Caret::default(),
+                sel: Selection::default(),
+                drag: None,
+                surrogate: 0,
+                mouse: (0.0, 0.0),
+                clicks: (0, 0, 0, 0),
                 pending: 0.0,
             })
         });
@@ -354,6 +540,7 @@ fn main() -> Result<()> {
         let _ = ShowWindow(hwnd, SW_SHOWDEFAULT);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
     }
@@ -373,11 +560,15 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             let notches = (wparam.0 >> 16) as i16 as f32 / WHEEL_DELTA as f32;
             with_app(|a| a.wheel(notches))
         }
+        WM_TIMER if wparam.0 == DRAG_TIMER => with_app(App::autoscroll),
         WM_TIMER => with_app(App::tick),
-        WM_KEYDOWN => match with_app(|a| a.key(VIRTUAL_KEY(wparam.0 as u16))) {
-            Some(true) => Some(()),
-            _ => None,
-        },
+        WM_CHAR => with_app(|a| a.char(wparam.0 as u16)),
+        WM_LBUTTONDOWN => with_app(|a| a.press(lparam)),
+        WM_MOUSEMOVE => with_app(|a| a.mouse_move(lparam)),
+        WM_LBUTTONUP | WM_CAPTURECHANGED => with_app(App::release),
+        WM_KEYDOWN => with_app(|a| a.key(VIRTUAL_KEY(wparam.0 as u16)))
+            .unwrap_or(false)
+            .then_some(()),
         WM_DPICHANGED => {
             // The render target is rebuilt at the new DPI on the next paint.
             with_app(|a| a.rt = None);
