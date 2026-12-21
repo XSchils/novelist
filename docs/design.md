@@ -43,7 +43,9 @@ over, and its data was discarded.
   open chapter follows its file. Ctrl+Up/Down move the highlighted
   chapter by swapping its number with the neighbour's, through a
   temporary name so two chapters of one title can swap. No rename ever
-  replaces another file.
+  replaces another file. Delete asks first, then deletes the file for
+  good (the daily backup holds it); deleting the open chapter leaves an
+  empty page that saves nowhere.
 - Formatting is limited to bold, italic and scene break (`* * *`),
   all from the keyboard. The Inkstone paste spike (#4) showed bold, italic
   and bold+italic survive a CF_HTML paste. Alignment does not, so the

@@ -159,8 +159,8 @@ impl App {
 
     /// A key while the list is open: arrows move, Esc and Ctrl+O close, and
     /// Ctrl+N and Ctrl+Shift+N ask for a new chapter's or book's name, F2
-    /// for the highlighted chapter's new title, and Ctrl+Up/Down move it.
-    /// Esc drops a question.
+    /// for the highlighted chapter's new title, Ctrl+Up/Down move it and
+    /// Delete asks to delete it. Esc drops a question.
     fn list_key(&mut self, vk: VIRTUAL_KEY, ctrl: bool, shift: bool) -> bool {
         let page = ((self.view().1 - 2.0 * MARGIN) / LINE) as isize;
         let Some(list) = &mut self.list else { return false };
@@ -172,6 +172,7 @@ impl App {
             (VK_N, true) if shift => list.ask(Ask::NewBook),
             (VK_N, true) if list.book.is_some() => list.ask(Ask::NewChapter),
             (VK_F2, _) => _ = list.chapter().map(|p| list.ask(Ask::Rename(p))),
+            (VK_DELETE, _) => _ = list.chapter().map(|p| list.ask(Ask::Delete(p))),
             (VK_UP, true) => return self.act(|l| l.shift(-1).map(|m| (m, None))),
             (VK_DOWN, true) => return self.act(|l| l.shift(1).map(|m| (m, None))),
             (VK_UP, _) => list.step(-1),
@@ -251,12 +252,16 @@ impl App {
         self.saver = Saver::default();
     }
 
-    /// Keeps the open chapter on its file through renames.
+    /// Keeps the open chapter on its file through renames, or empties the
+    /// page when it was deleted.
     fn follow(&mut self, moves: &Moves) {
-        if let Some((_, Some(to))) = moves.iter().find(|(from, _)| self.path.as_ref() == Some(from))
-        {
-            (self.title, self.path) = (title(to), Some(to.clone()));
-            self.retitle();
+        match moves.iter().find(|(from, _)| self.path.as_ref() == Some(from)) {
+            Some((_, Some(to))) => {
+                (self.title, self.path) = (title(to), Some(to.clone()));
+                self.retitle();
+            }
+            Some((_, None)) => self.load(None),
+            None => {}
         }
     }
 
@@ -266,8 +271,13 @@ impl App {
             return;
         }
         self.save();
+        self.load(Some(path));
+    }
+
+    /// Shows the chapter at `path` (or an empty page) at its start.
+    fn load(&mut self, path: Option<PathBuf>) {
         self.release();
-        let (title, doc, path) = read(Some(path));
+        let (title, doc, path) = read(path);
         self.saved = chapter::to_markdown(&doc);
         (self.title, self.doc, self.path) = (title, doc, path);
         self.layouts.clear();
@@ -804,7 +814,9 @@ impl App {
                 let (left, top) = (snap(x + qw), snap(y + LINE * 0.8 - FONT_SIZE * 0.95));
                 let bar =
                     D2D_RECT_F { left, top, right: left + 2.0 / px, bottom: top + FONT_SIZE * 1.2 };
-                rt.FillRectangle(&bar, &brush);
+                if list.error.is_none() && !matches!(list.ask, Some(Ask::Delete(_))) {
+                    rt.FillRectangle(&bar, &brush);
+                }
                 y += 2.0 * LINE;
                 let rows = (((h - MARGIN - y) / LINE) as usize).max(1);
                 for (k, e) in

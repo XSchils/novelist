@@ -179,3 +179,17 @@ fn shift_swaps_numbers_with_the_neighbour() {
     assert_eq!(fs::read_to_string(bloom.join("002 Seed.md")).unwrap(), "one");
     assert_eq!(fs::read_dir(&bloom).unwrap().count(), 2);
 }
+
+#[test]
+fn delete_asks_then_removes_the_file() {
+    let lib = library("delete");
+    let ashes = lib.join("Ashes");
+    let mut p = Picker::new(lib.clone(), Some(ashes.clone()), Some(&ashes.join("002 Rain.md")));
+    p.ask(Ask::Delete(p.chapter().unwrap()));
+    assert_eq!(p.line(), "Delete Rain? Enter deletes it, Esc keeps it.");
+    assert_eq!(p.answer().unwrap(), (vec![(ashes.join("002 Rain.md"), None)], None));
+    assert!(!ashes.join("002 Rain.md").exists());
+    assert_eq!((labels(&p), p.index), (vec!["1  Embers", "10  The Fall", "Bloom"], 1));
+    p.ask(Ask::Delete(ashes.join("002 Rain.md")));
+    assert!(p.answer().is_err());
+}

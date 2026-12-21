@@ -128,6 +128,7 @@ pub enum Ask {
     NewChapter,
     NewBook,
     Rename(PathBuf),
+    Delete(PathBuf),
 }
 
 /// Chapter files an action renamed (`Some`) or deleted (`None`).
@@ -199,6 +200,10 @@ impl Picker {
             (_, Some(Ask::NewChapter)) => format!("New chapter: {}", self.name),
             (_, Some(Ask::NewBook)) => format!("New book: {}", self.name),
             (_, Some(Ask::Rename(_))) => format!("Rename to: {}", self.name),
+            (_, Some(Ask::Delete(p))) => format!(
+                "Delete {}? Enter deletes it, Esc keeps it.",
+                parse_path(p).map_or("", |c| c.1)
+            ),
             (_, None) => self.query.clone(),
         }
     }
@@ -235,6 +240,14 @@ impl Picker {
                 let to = rename_chapter(&from, &self.name)?;
                 *self = Self::new(std::mem::take(&mut self.library), self.book.take(), Some(&to));
                 Ok((vec![(from, Some(to))], None))
+            }
+            Some(Ask::Delete(p)) => {
+                std::fs::remove_file(&p)?;
+                let index = self.index;
+                *self = Self::new(std::mem::take(&mut self.library), self.book.take(), None);
+                self.index = index;
+                self.step(0);
+                Ok((vec![(p, None)], None))
             }
             None => Ok(Default::default()),
         }

@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Delete in the chapter list deletes the highlighted chapter's file after you confirm with Enter (#20).
 - Ctrl+Up and Ctrl+Down in the chapter list move the highlighted chapter, swapping the number prefixes of its file and its neighbour's (#20).
 - F2 in the chapter list renames the highlighted chapter, renaming its file; an open chapter keeps saving to the new name (#20).
 - Ctrl+Shift+N in the chapter list asks for a name and adds a new, empty book (#20).
