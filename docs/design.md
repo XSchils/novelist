@@ -145,7 +145,11 @@ needs a reason tied to goal 1.
   and backups are just copies. It also saves about 1 MB of exe.
 - Saves are atomic (temp file, then rename) and run on a background
   thread. They happen about 1 s after typing stops, and on chapter
-  switch, focus loss and close.
+  switch, focus loss and close. Only a chapter whose Markdown changed is
+  written. A failed write (a sync tool holding the file, say) is retried
+  every second, and once more on close, which waits for the queued saves.
+  A chapter file that exists but can't be read opens empty and is never
+  saved over, so a read error can't turn into lost text.
 - Backups: on the first launch each day, the library is copied to
   `%APPDATA%\Novelist\backups\YYYY-MM-DD\`. The newest 10 are kept.
 

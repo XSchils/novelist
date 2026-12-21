@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::time::Instant;
 
 use novelist::caret::{Caret, Move, Selection, Unit, around, highlight};
@@ -9,6 +10,7 @@ use novelist::document::{Document, Format, Pos, Style, clean_paste};
 use novelist::history::{Group, History};
 use novelist::ime::Composition;
 use novelist::layout::{FONT_SIZE, LINE, Layouts};
+use novelist::save::Saver;
 use novelist::scroll::{GAP, Scroll};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::Common::*;
@@ -41,6 +43,8 @@ const INK: D2D1_COLOR_F = rgb(0.13, 0.13, 0.13);
 const MARK: D2D1_COLOR_F = rgb(0.78, 0.85, 0.96);
 const SCROLL_TIMER: usize = 1;
 const DRAG_TIMER: usize = 2;
+/// Fires once typing has paused for a second.
+const SAVE_TIMER: usize = 3;
 /// Not imported from Win32_System_Ole, which would be the only use of that feature.
 const CF_UNICODETEXT: u32 = 13;
 
@@ -70,6 +74,11 @@ struct App {
     ime: Option<Composition>,
     /// Ctrl+B/I at a caret: the style typed next there.
     typing: Option<(Pos, Style)>,
+    /// Where the chapter saves; `None` when there is no file or it couldn't be read.
+    path: Option<PathBuf>,
+    /// The Markdown last saved (or loaded), so an unchanged chapter isn't rewritten.
+    saved: String,
+    saver: Saver,
 }
 
 impl App {
@@ -350,6 +359,23 @@ impl App {
         let (doc, layouts, sel) = (&mut self.doc, &mut self.layouts, &mut self.sel);
         self.history.change(doc, layouts, sel, group, Instant::now(), edit);
         self.settle(start);
+        self.dirty();
+    }
+
+    /// Restarts the countdown to a save, so it runs a second after typing stops.
+    fn dirty(&self) {
+        unsafe { SetTimer(Some(self.hwnd), SAVE_TIMER, 1000, None) };
+    }
+
+    /// Saves the chapter in the background if it changed since the last save.
+    fn save(&mut self) {
+        unsafe { _ = KillTimer(Some(self.hwnd), SAVE_TIMER) };
+        let Some(path) = &self.path else { return };
+        let md = chapter::to_markdown(&self.doc);
+        if md != self.saved {
+            self.saver.save(path.clone(), md.clone());
+            self.saved = md;
+        }
     }
 
     /// Puts the selection on the clipboard as plain text. False when there is
@@ -394,6 +420,7 @@ impl App {
         let (doc, layouts, sel) = (&mut self.doc, &mut self.layouts, &mut self.sel);
         if let Some(start) = self.history.undo(redo, doc, layouts, sel) {
             self.settle(start);
+            self.dirty();
         }
     }
 
@@ -707,13 +734,22 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
     APP.with(|a| a.try_borrow_mut().ok()?.as_mut().map(f))
 }
 
-/// The chapter named on the command line and its title.
-fn load() -> (String, Document) {
-    let path = std::env::args_os().nth(1).map(std::path::PathBuf::from);
+/// The chapter named on the command line, its title and where it saves. A
+/// file that exists but can't be read opens empty and is never saved over.
+fn load() -> (String, Document, Option<PathBuf>) {
+    let path = std::env::args_os().nth(1).map(PathBuf::from);
     let name = path.as_ref().and_then(|p| p.file_name()).map(|s| s.to_string_lossy());
-    let title = name.as_deref().and_then(chapter::parse_file_name).map_or("Untitled", |(_, t)| t);
-    let text = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-    (title.to_owned(), chapter::from_markdown(&text))
+    let title = name
+        .as_deref()
+        .and_then(chapter::parse_file_name)
+        .map_or("Untitled", |(_, t)| t)
+        .to_owned();
+    let (text, path) = match path.as_ref().map(std::fs::read_to_string) {
+        Some(Ok(text)) => (text, path),
+        Some(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), path),
+        _ => (String::new(), None),
+    };
+    (title, chapter::from_markdown(&text), path)
 }
 
 /// Covers the whole monitor the window is on, taskbar included.
@@ -765,7 +801,8 @@ fn main() -> Result<()> {
             Some(instance),
             None,
         )?;
-        let (title, doc) = load();
+        let (title, doc, path) = load();
+        let saved = chapter::to_markdown(&doc);
         APP.with(|a| {
             *a.borrow_mut() = Some(App {
                 hwnd,
@@ -785,6 +822,9 @@ fn main() -> Result<()> {
                 heading: None,
                 ime: None,
                 typing: None,
+                path,
+                saved,
+                saver: Saver::default(),
             })
         });
         // Sends WM_SIZE, which lays out the page.
@@ -795,6 +835,8 @@ fn main() -> Result<()> {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+        // Dropping the saver waits for the last save to be written.
+        APP.with(|a| a.borrow_mut().take());
     }
     Ok(())
 }
@@ -802,6 +844,7 @@ fn main() -> Result<()> {
 extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let handled = match msg {
         WM_DESTROY => {
+            with_app(App::save);
             unsafe { PostQuitMessage(0) };
             Some(())
         }
@@ -813,6 +856,8 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             with_app(|a| a.wheel(notches))
         }
         WM_TIMER if wparam.0 == DRAG_TIMER => with_app(App::autoscroll),
+        // Not mid-composition: the timer fires again until it ends.
+        WM_TIMER if wparam.0 == SAVE_TIMER => with_app(|a| _ = a.ime.is_none().then(|| a.save())),
         WM_TIMER => with_app(App::tick),
         WM_CHAR => with_app(|a| a.char(wparam.0 as u16)),
         WM_LBUTTONDOWN => {
@@ -823,6 +868,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         WM_LBUTTONUP | WM_CAPTURECHANGED => with_app(App::release),
         WM_KILLFOCUS => {
             finish(hwnd);
+            with_app(App::save);
             Some(())
         }
         // The app draws the composition itself, not the IME's own window.
