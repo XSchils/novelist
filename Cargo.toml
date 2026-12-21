@@ -25,10 +25,12 @@ windows = { version = "0.101", features = [
 ] }
 
 [dev-dependencies]
-# The budget benchmark reads its own working set.
+# The budget benchmark reads its own working set; the icon test counts the
+# exe's icons.
 windows = { version = "0.101", features = [
     "Win32_System_ProcessStatus",
     "Win32_System_Threading",
+    "Win32_UI_Shell",
 ] }
 
 [lints.clippy]

@@ -186,6 +186,12 @@ needs a reason tied to goal 1.
   The copy goes to a `.tmp` folder that is renamed when done, so a copy
   cut off by a crash is redone on the next launch.
 
+## Icon and install
+
+- `build.rs` turns `assets/novelist.ico` into a compiled resource (.res)
+  and passes it to link.exe, which takes .res files directly. That needs
+  no rc.exe (Windows SDK) and no build dependency such as `embed-resource`.
+
 ## Budgets
 
 CI enforces the exe size and runs a headless benchmark (`tests/budget.rs`,

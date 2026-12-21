@@ -31,7 +31,7 @@ use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::Ime::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{Result, w};
+use windows::core::{PCWSTR, Result, w};
 use windows_numerics::Vector2;
 
 /// Widest text column, in DIPs: about 70 characters of the body font.
@@ -1051,6 +1051,8 @@ fn main() -> Result<()> {
             lpszClassName: class,
             lpfnWndProc: Some(wndproc),
             hCursor: LoadCursorW(None, IDC_IBEAM)?,
+            // Icon 1 is assets/novelist.ico, embedded by build.rs.
+            hIcon: LoadIconW(Some(instance), PCWSTR(1 as _))?,
             ..Default::default()
         });
         let hwnd = CreateWindowExW(
