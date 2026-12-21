@@ -200,6 +200,10 @@ impl App {
             }
             (VK_B, true) => self.format(Format::Bold),
             (VK_I, true) => self.format(Format::Italic),
+            (VK_D, true) if shift => self.change(None, |doc, sel| {
+                sel.replace("", doc);
+                *sel = Selection::at(Caret::at(doc.insert_scene_break(sel.caret.pos)));
+            }),
             (VK_A, true) => {
                 self.sel = Selection::at(Caret::default());
                 self.sel.apply(Move::DocEnd, true, &self.doc, &mut self.layouts);

@@ -294,3 +294,24 @@ fn copied_text_pastes_back_as_the_same_paragraphs() {
     d.insert(Pos::new(1, 2), &clean_paste(&copied), Style::default());
     assert_eq!(texts(&d), ["ab", "cdb", "c"]);
 }
+
+#[test]
+fn scene_break_splits_and_keeps_only_text_before_it() {
+    let kinds = |d: &Document| d.paragraphs().iter().map(|p| p.kind()).collect::<Vec<_>>();
+    // Mid-paragraph: text, break, the rest; the caret starts the rest.
+    let mut d = doc(&["onetwo"]);
+    d.toggle_format(Pos::new(0, 3), Pos::new(0, 6), Format::Bold);
+    assert_eq!(d.insert_scene_break(Pos::new(0, 3)), Pos::new(2, 0));
+    assert_eq!(texts(&d), ["one", "", "two"]);
+    assert_eq!(kinds(&d)[1], Kind::SceneBreak);
+    assert_eq!(runs(&d, 2), [("two", B)]);
+    // At a paragraph's start: no empty paragraph before the break.
+    let mut d = doc(&["a", "b"]);
+    assert_eq!(d.insert_scene_break(Pos::new(1, 0)), Pos::new(2, 0));
+    assert_eq!(texts(&d), ["a", "", "b"]);
+    // At the end: an empty paragraph after it to type into.
+    let mut d = doc(&["a"]);
+    assert_eq!(d.insert_scene_break(Pos::new(0, 1)), Pos::new(2, 0));
+    assert_eq!(kinds(&d), [Kind::Normal, Kind::SceneBreak, Kind::Normal]);
+    assert_eq!(texts(&d), ["a", "", ""]);
+}

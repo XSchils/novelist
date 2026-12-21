@@ -257,6 +257,17 @@ impl Document {
         Pos::new(para, offset)
     }
 
+    /// Puts a scene break at `at` (Ctrl+Shift+D), splitting its paragraph, and
+    /// returns the start of the paragraph after it. Text before `at` stays
+    /// as a paragraph of its own only when there is some.
+    pub fn insert_scene_break(&mut self, at: Pos) -> Pos {
+        self.check(at);
+        let tail = self.paras[at.para].split_off(at.offset);
+        let i = at.para + usize::from(at.offset > 0);
+        self.paras.splice(i..at.para + 1, [Paragraph::scene_break(), tail]);
+        Pos::new(i + 1, 0)
+    }
+
     /// Deletes `start..end`, merging the end paragraph into the start one. Returns `start`.
     pub fn delete(&mut self, start: Pos, end: Pos) -> Pos {
         self.check(start);

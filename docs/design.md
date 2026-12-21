@@ -30,7 +30,9 @@ over, and its data was discarded.
   scene break is the literal text `* * *` and needs no styling.
   Ctrl+B/I toggle on the selection (off only if all of it has the style)
   or, at a caret, set the style typed next there until the caret moves.
-  There is no toolbar.
+  Ctrl+Shift+D splits the paragraph at the caret around a scene break,
+  keeping the text before it as a paragraph only if there is some, so
+  the caret always lands in a paragraph after the break. There is no toolbar.
 - Autosave and daily backups run silently.
 - "Copy chapter" puts CF_HTML and plain text on the clipboard together.
 

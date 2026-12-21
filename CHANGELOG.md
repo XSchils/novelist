@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Ctrl+Shift+D puts a scene break (`* * *`, centred) at the caret, splitting the paragraph there (#15).
 - Ctrl+B and Ctrl+I toggle bold and italic on the selection, or at the caret for what you type next (#15).
 - Typing with an IME (Japanese, Chinese and others): the text being composed shows underlined in place at the caret, the candidate list opens just below it, and the chosen text is typed in and undoes like normal typing (#14).
 - The app opens full screen with no title bar or border, showing only the chapter title (from the file name) and its text in a centred column of about 70 characters (#13).
