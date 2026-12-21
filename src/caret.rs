@@ -69,13 +69,9 @@ impl Caret {
     pub fn point(&self, doc: &Document, layouts: &mut Layouts) -> (f32, f32) {
         let l = &layouts.get(doc, self.pos.para).0;
         let u = to_u16(doc.paragraphs()[self.pos.para].text(), self.pos.offset);
-        let (at, trailing) = if self.upstream && u > 0 {
-            (u - 1, true)
-        } else {
-            (u, false)
-        };
+        let up = self.upstream && u > 0;
         let (mut x, mut y, mut m) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default());
-        unsafe { l.HitTestTextPosition(at, trailing, &mut x, &mut y, &mut m) }
+        unsafe { l.HitTestTextPosition(u - up as u32, up, &mut x, &mut y, &mut m) }
             .expect("DirectWrite hit test");
         // The hit test's top is the glyphs' top, so take the line's from its metrics.
         let (lines, i, _) = self.line(doc, layouts);

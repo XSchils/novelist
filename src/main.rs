@@ -374,10 +374,9 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             with_app(|a| a.wheel(notches))
         }
         WM_TIMER => with_app(App::tick),
-        WM_KEYDOWN => match with_app(|a| a.key(VIRTUAL_KEY(wparam.0 as u16))) {
-            Some(true) => Some(()),
-            _ => None,
-        },
+        WM_KEYDOWN => with_app(|a| a.key(VIRTUAL_KEY(wparam.0 as u16)))
+            .unwrap_or(false)
+            .then_some(()),
         WM_DPICHANGED => {
             // The render target is rebuilt at the new DPI on the next paint.
             with_app(|a| a.rt = None);
