@@ -24,25 +24,13 @@ use windows_numerics::Vector2;
 /// Widest text column, in DIPs.
 const COLUMN: f32 = 680.0;
 const MARGIN: f32 = 60.0;
-const PAPER: D2D1_COLOR_F = D2D1_COLOR_F {
-    r: 0.98,
-    g: 0.97,
-    b: 0.95,
-    a: 1.0,
-};
-const INK: D2D1_COLOR_F = D2D1_COLOR_F {
-    r: 0.13,
-    g: 0.13,
-    b: 0.13,
-    a: 1.0,
-};
+const fn rgb(r: f32, g: f32, b: f32) -> D2D1_COLOR_F {
+    D2D1_COLOR_F { r, g, b, a: 1.0 }
+}
+const PAPER: D2D1_COLOR_F = rgb(0.98, 0.97, 0.95);
+const INK: D2D1_COLOR_F = rgb(0.13, 0.13, 0.13);
 /// Selected text's background.
-const MARK: D2D1_COLOR_F = D2D1_COLOR_F {
-    r: 0.78,
-    g: 0.85,
-    b: 0.96,
-    a: 1.0,
-};
+const MARK: D2D1_COLOR_F = rgb(0.78, 0.85, 0.96);
 const SCROLL_TIMER: usize = 1;
 const DRAG_TIMER: usize = 2;
 /// Not imported from Win32_System_Ole, which would be the only use of that feature.
@@ -165,54 +153,50 @@ impl App {
     fn key(&mut self, vk: VIRTUAL_KEY) -> bool {
         let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
         let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
-        let mv = match (vk, ctrl) {
-            (VK_LEFT, false) => Move::Left,
-            (VK_RIGHT, false) => Move::Right,
-            (VK_LEFT, true) => Move::WordLeft,
-            (VK_RIGHT, true) => Move::WordRight,
-            (VK_HOME, false) => Move::LineStart,
-            (VK_END, false) => Move::LineEnd,
-            (VK_HOME, true) => Move::DocStart,
-            (VK_END, true) => Move::DocEnd,
-            (VK_UP, _) => Move::Up,
-            (VK_DOWN, _) => Move::Down,
-            (VK_PRIOR, _) => return self.page(Move::Up, shift),
-            (VK_NEXT, _) => return self.page(Move::Down, shift),
-            (VK_DELETE, _) => {
-                self.erase(if ctrl { Move::WordRight } else { Move::Right });
-                return true;
-            }
-            (VK_Z, true) => return self.undo(shift),
-            (VK_Y, true) => return self.undo(true),
+        match (vk, ctrl) {
+            (VK_LEFT, false) => self.navigate(Move::Left, shift),
+            (VK_RIGHT, false) => self.navigate(Move::Right, shift),
+            (VK_LEFT, true) => self.navigate(Move::WordLeft, shift),
+            (VK_RIGHT, true) => self.navigate(Move::WordRight, shift),
+            (VK_HOME, false) => self.navigate(Move::LineStart, shift),
+            (VK_END, false) => self.navigate(Move::LineEnd, shift),
+            (VK_HOME, true) => self.navigate(Move::DocStart, shift),
+            (VK_END, true) => self.navigate(Move::DocEnd, shift),
+            (VK_UP, _) => self.navigate(Move::Up, shift),
+            (VK_DOWN, _) => self.navigate(Move::Down, shift),
+            (VK_PRIOR, _) => self.page(Move::Up, shift),
+            (VK_NEXT, _) => self.page(Move::Down, shift),
+            (VK_DELETE, _) => self.erase(if ctrl { Move::WordRight } else { Move::Right }),
+            (VK_Z, true) => self.undo(shift),
+            (VK_Y, true) => self.undo(true),
             (VK_C, true) => {
                 self.copy();
-                return true;
             }
             (VK_X, true) => {
                 if self.copy() {
                     self.edit("", None);
                 }
-                return true;
             }
             (VK_V, true) => {
                 let text = clipboard(self.hwnd).map_or(String::new(), |t| clean_paste(&t));
                 if !text.is_empty() {
                     self.edit(&text, None);
                 }
-                return true;
             }
             (VK_A, true) => {
                 self.sel = Selection::at(Caret::default());
                 self.sel
                     .apply(Move::DocEnd, true, &self.doc, &mut self.layouts);
                 self.invalidate();
-                return true;
             }
             _ => return false,
-        };
-        self.sel.apply(mv, shift, &self.doc, &mut self.layouts);
-        self.reveal();
+        }
         true
+    }
+
+    fn navigate(&mut self, mv: Move, extend: bool) {
+        self.sel.apply(mv, extend, &self.doc, &mut self.layouts);
+        self.reveal();
     }
 
     /// A typed UTF-16 unit: text, Enter or Backspace (Ctrl+Backspace by word).
@@ -298,13 +282,12 @@ impl App {
     }
 
     /// Ctrl+Z, or with `redo` Ctrl+Y and Ctrl+Shift+Z.
-    fn undo(&mut self, redo: bool) -> bool {
+    fn undo(&mut self, redo: bool) {
         self.release();
         let (doc, layouts, sel) = (&mut self.doc, &mut self.layouts, &mut self.sel);
         if let Some(start) = self.history.undo(redo, doc, layouts, sel) {
             self.settle(start);
         }
-        true
     }
 
     /// After paragraphs from `start` on changed: the view's top paragraph may
@@ -320,7 +303,7 @@ impl App {
     }
 
     /// PgUp/PgDn: moves the caret a screen of lines and the view along with it.
-    fn page(&mut self, mv: Move, extend: bool) -> bool {
+    fn page(&mut self, mv: Move, extend: bool) {
         let lines = ((self.view().1 - 2.0 * MARGIN) / LINE).max(1.0) as usize;
         let before = self.caret_top();
         for _ in 0..lines {
@@ -331,7 +314,6 @@ impl App {
             self.scroll_by(after - before);
         }
         self.reveal();
-        true
     }
 
     /// The caret line's top in view DIPs, or infinite when it is more than a
