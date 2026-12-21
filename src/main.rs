@@ -230,9 +230,12 @@ impl App {
         if let Ok((moves, _)) = &done {
             self.follow(moves);
         }
-        // The saver retrying a failed save is gone, so write the chapter again.
-        self.saved.clear();
-        self.save();
+        // The saver retrying a failed save is gone, so write the chapter again
+        // (unless it was never written, so an empty page makes no file).
+        if self.path.as_ref().is_some_and(|p| p.exists()) {
+            self.saved.clear();
+            self.save();
+        }
         match done {
             Ok((_, Some(path))) => {
                 self.list = None;
