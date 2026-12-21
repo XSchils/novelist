@@ -122,17 +122,8 @@ impl App {
     }
 
     fn resize(&mut self) {
-        let mut rc = RECT::default();
-        unsafe {
-            let _ = GetClientRect(self.hwnd, &mut rc);
-            if let Some((rt, _)) = &self.rt {
-                let size = D2D_SIZE_U {
-                    width: rc.right as u32,
-                    height: rc.bottom as u32,
-                };
-                rt.Resize(&size).expect("resize render target");
-            }
-        }
+        // Rebuilt at the new size on the next paint.
+        self.rt = None;
         let width = (self.view().0 - 2.0 * MARGIN).clamp(100.0, COLUMN);
         if width != self.layouts.width {
             self.layouts.width = width;
