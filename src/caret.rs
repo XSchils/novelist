@@ -40,7 +40,6 @@ impl Caret {
 
     pub fn apply(&mut self, mv: Move, doc: &Document, layouts: &mut Layouts) {
         let p = self.pos;
-        let n = doc.paragraphs().len();
         let text = doc.paragraphs()[p.para].text();
         *self = match mv {
             Move::Left => Caret::at(left(doc, p)),
@@ -61,7 +60,7 @@ impl Caret {
             }
             Move::Up | Move::Down => self.vertical(doc, layouts, mv == Move::Down),
             Move::DocStart => Caret::default(),
-            Move::DocEnd => Caret::at(Pos::new(n - 1, doc.paragraphs()[n - 1].text().len())),
+            Move::DocEnd => Caret::at(doc_end(doc)),
         };
     }
 
@@ -106,7 +105,7 @@ impl Caret {
         let (para, line) = match (down, self.pos.para) {
             (true, p) if i + 1 < lines_here.len() => (p, i + 1),
             (true, p) if p + 1 < n => (p + 1, 0),
-            (true, _) => return Caret::at(Pos::new(n - 1, doc.paragraphs()[n - 1].text().len())),
+            (true, _) => return Caret::at(doc_end(doc)),
             (false, p) if i > 0 => (p, i - 1),
             (false, p) if p > 0 => (p - 1, lines(&layouts.get(doc, p - 1).0).len() - 1),
             (false, _) => return Caret::default(),
@@ -174,12 +173,7 @@ pub fn around(doc: &Document, unit: Unit, p: Pos) -> (Pos, Pos) {
             .or(after.or(before)),
     };
     let Some(c) = c else { return (p, p) };
-    let start = head
-        .char_indices()
-        .rev()
-        .take_while(|&(_, ch)| class(ch) == class(c))
-        .last()
-        .map_or(p.offset, |(i, _)| i);
+    let start = class_start(head, c).unwrap_or(p.offset);
     let end = tail
         .find(|ch| class(ch) != class(c))
         .map_or(text.len(), |i| p.offset + i);
@@ -382,11 +376,19 @@ fn word_left(doc: &Document, p: Pos) -> Pos {
     let Some(c) = head.chars().next_back() else {
         return Pos::new(p.para, 0);
     };
-    let start = head
-        .char_indices()
+    Pos::new(p.para, class_start(head, c).unwrap_or(head.len()))
+}
+
+/// Where the run of characters in `c`'s class that ends `head` starts.
+fn class_start(head: &str, c: char) -> Option<usize> {
+    head.char_indices()
         .rev()
         .take_while(|&(_, ch)| class(ch) == class(c))
         .last()
-        .map_or(head.len(), |(i, _)| i);
-    Pos::new(p.para, start)
+        .map(|(i, _)| i)
+}
+
+fn doc_end(doc: &Document) -> Pos {
+    let n = doc.paragraphs().len();
+    Pos::new(n - 1, doc.paragraphs()[n - 1].text().len())
 }

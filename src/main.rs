@@ -281,17 +281,24 @@ impl App {
     /// The caret nearest a point in view DIPs.
     fn hit(&mut self, (px, py): (f32, f32)) -> Caret {
         let x = ((self.view().0 - self.layouts.width()) / 2.0).max(0.0);
+        let (mut i, mut y) = self.walk_back(py);
         let (doc, layouts) = (&self.doc, &mut self.layouts);
-        let (mut i, mut y) = (self.scroll.para, MARGIN - self.scroll.offset);
-        while i > 0 && py < y {
-            i -= 1;
-            y -= layouts.get(doc, i).1 + GAP;
-        }
         while i + 1 < doc.paragraphs().len() && py >= y + layouts.get(doc, i).1 + GAP {
             y += layouts.get(doc, i).1 + GAP;
             i += 1;
         }
         Caret::hit(doc, layouts, i, px - x, py - y)
+    }
+
+    /// Steps back from the scroll anchor to the first paragraph whose top is
+    /// at or above `py` (view DIPs), or the first paragraph. Returns it and its top.
+    fn walk_back(&mut self, py: f32) -> (usize, f32) {
+        let (mut i, mut y) = (self.scroll.para, MARGIN - self.scroll.offset);
+        while i > 0 && py < y {
+            i -= 1;
+            y -= self.layouts.get(&self.doc, i).1 + GAP;
+        }
+        (i, y)
     }
 
     /// A mouse message's point in view DIPs.
@@ -413,13 +420,8 @@ impl App {
             let px = GetDpiForWindow(self.hwnd) as f32 / 96.0;
             let snap = |v: f32| (v * px).round() / px;
             let x = ((w - self.layouts.width()) / 2.0).max(0.0);
-            // Start at the anchor, then step back over paragraphs reaching into the top margin.
-            let mut i = self.scroll.para;
-            let mut y = MARGIN - self.scroll.offset;
-            while i > 0 && y > 0.0 {
-                i -= 1;
-                y -= self.layouts.get(&self.doc, i).1 + GAP;
-            }
+            // Include paragraphs reaching into the top margin.
+            let (mut i, mut y) = self.walk_back(0.0);
             rt.BeginDraw();
             rt.Clear(Some(&PAPER));
             while i < self.doc.paragraphs().len() && y < h {
