@@ -152,6 +152,8 @@ needs a reason tied to goal 1.
   saved over, so a read error can't turn into lost text.
 - Backups: on the first launch each day, the library is copied to
   `%APPDATA%\Novelist\backups\YYYY-MM-DD\`. The newest 10 are kept.
+  The copy goes to a `.tmp` folder that is renamed when done, so a copy
+  cut off by a crash is redone on the next launch.
 
 ## Budgets
 
