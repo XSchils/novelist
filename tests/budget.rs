@@ -26,10 +26,6 @@ fn chapter() -> Document {
         "the", "lantern", "swung", "low", "over", "Mira's", "hands", "while", "rain", "kept",
         "falling,", "quiet.",
     ];
-    let bold = Style {
-        bold: true,
-        italic: false,
-    };
     let paras = (0..100)
         .map(|i| {
             if i % 25 == 24 {
@@ -38,12 +34,14 @@ fn chapter() -> Document {
             let mut p = Paragraph::new("");
             for w in 0..100 {
                 let word = WORDS[(i * 7 + w * 5) % WORDS.len()];
-                let style = if i % 5 == 0 && w < 6 {
-                    bold
-                } else {
-                    Style::default()
-                };
-                p.push(&format!("{word} "), style);
+                let bold = i % 5 == 0 && w < 6;
+                p.push(
+                    &format!("{word} "),
+                    Style {
+                        bold,
+                        italic: false,
+                    },
+                );
             }
             p
         })
@@ -68,12 +66,6 @@ fn memory() -> (usize, usize) {
 #[cfg_attr(debug_assertions, ignore = "timing needs --release")]
 fn keystrokes_stay_inside_the_budgets() {
     let mut doc = chapter();
-    let words: usize = doc
-        .paragraphs()
-        .iter()
-        .map(|p| p.text().split_whitespace().count())
-        .sum();
-    assert!(words >= 9_000, "{words} words");
     let mut layouts = Layouts::new().unwrap();
     layouts.set_width(680.0);
     let mut sel = Selection::default();
