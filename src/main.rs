@@ -23,6 +23,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::*;
+use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::Ime::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -752,6 +753,18 @@ fn load() -> (String, Document, Option<PathBuf>) {
     (title, chapter::from_markdown(&text), path)
 }
 
+/// Starts today's backup of `%APPDATA%\Novelist\library` on its own thread;
+/// it is silent, and a failed or cut-off one is redone on the next launch.
+fn backup() {
+    let t = unsafe { GetLocalTime() };
+    let today = format!("{:04}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay);
+    std::env::var_os("APPDATA").map(|appdata| {
+        std::thread::spawn(move || {
+            novelist::backup::daily(&PathBuf::from(appdata).join("Novelist"), &today)
+        })
+    });
+}
+
 /// Covers the whole monitor the window is on, taskbar included.
 fn fill(hwnd: HWND) {
     unsafe {
@@ -801,6 +814,7 @@ fn main() -> Result<()> {
             Some(instance),
             None,
         )?;
+        backup();
         let (title, doc, path) = load();
         let saved = chapter::to_markdown(&doc);
         APP.with(|a| {
