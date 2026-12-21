@@ -1,0 +1,98 @@
+# Novelist design
+
+Decisions and their reasons. The task list is not here: it lives in the
+GitHub issues and milestones of https://github.com/XSchils/novelist.
+When a decision changes, change it here in the same PR.
+
+## What it is
+
+A distraction-free Windows app for writing novels and webnovels. It shows
+a full-screen page with the chapter title and its text, and nothing else.
+Chapters get copied into Webnovel's Inkstone editor for publishing.
+
+Two goals, in this order:
+
+1. How writing feels.
+2. How little it uses.
+
+The previous Python/PySide6 version failed on goal 1. It had too many
+features on screen, and everything distracted. Nothing from it carries
+over, and its data was discarded.
+
+## In scope
+
+- Books hold chapters. There are no volumes.
+- A chapter list overlay opens with one key, then jumps to a chapter or
+  manages chapters and books.
+- Formatting is limited to bold, italic and scene break (`* * *`),
+  all from the keyboard. Whether bold and italic stay depends on the
+  Inkstone paste spike: if Inkstone strips them, the editor goes plain text.
+- Autosave and daily backups run silently.
+- "Copy chapter" puts CF_HTML and plain text on the clipboard together.
+
+## Out of scope, on purpose
+
+Story bible, stats, word goals, streaks, heatmaps, version-history UI,
+toolbars, side panels, themes, fonts or colours to pick, sync, accounts and
+any MCP/AI integration. Each one was a distraction last time. Adding one back
+needs a reason tied to goal 1.
+
+## Stack
+
+- **Rust**, with the Win32 API through the `windows` crate.
+  **Direct2D + DirectWrite** draw and lay out text.
+  - Windows does the shaping, font fallback, ClearType and IME, so the
+    app ships no font engine or GPU stack. That gives the smallest exe
+    and the lowest RAM.
+  - Rejected: winit + cosmic-text, which bundles its own text engine and
+    is heavier. Rejected: egui, which redraws every frame and has no rich
+    text editing. Rejected: Tauri, which needs a webview, so it is not
+    pure Rust and is heavy.
+  - The cost is that the app is Windows-only. That's fine: it's for one
+    user on one PC.
+- **Editor model:** `Vec<Paragraph>`. Each paragraph is a `String` plus
+  bold/italic runs and a kind (normal or scene break). There is one
+  cached `IDWriteTextLayout` per paragraph, rebuilt only when that
+  paragraph or the column width changes, and only visible paragraphs
+  are drawn. Chapters are a few thousand words, so a rope isn't needed.
+- **IME:** IMM32 first. Move to TSF only if IMM32 falls short.
+- **Rendering is event-driven:** nothing redraws without input, so idle
+  CPU is 0%.
+
+## Storage
+
+- Library: `%APPDATA%\Novelist\library\<Book>\NNN Title.md`. The old
+  `%APPDATA%\Novelist\novelist.db` is left alone and ignored.
+- Markdown subset: paragraphs are separated by a blank line, with
+  `*italic*`, `**bold**` and `* * *` for scene breaks. Literal asterisks
+  are escaped. The `NNN` prefix sets the order.
+- Plain files rather than SQLite: chapters stay readable in any editor,
+  and backups are just copies. It also saves about 1 MB of exe.
+- Saves are atomic (temp file, then rename) and run on a background
+  thread. They happen about 1 s after typing stops, and on chapter
+  switch, focus loss and close.
+- Backups: on the first launch each day, the library is copied to
+  `%APPDATA%\Novelist\backups\YYYY-MM-DD\`. The newest 10 are kept.
+
+## Budgets
+
+The CI budget job enforces these, and the spike or v1.0.0 measurements
+update them.
+
+- Release exe: 3 MB or less.
+- Idle CPU: 0%.
+- Working set with a 10k-word chapter open: under 30 MB.
+- Cold start to first frame: under 150 ms.
+- Keystroke to frame: under one frame at 60 Hz.
+
+## Conventions
+
+- Tests go only in top-level `tests/`, never in `src/` (no inline
+  `#[cfg(test)]` modules). The code under test is exposed through
+  `src/lib.rs`, and `main.rs` stays thin.
+- Every change goes through a PR that passes CI: fmt, clippy
+  `-D warnings`, tests, release build, `cargo deny`, and the budgets.
+  Releases are cut by `release.yml` from a `v*` tag.
+- Every user-facing change gets a CHANGELOG.md entry
+  ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/)) in the same
+  PR, referencing the issue number.
