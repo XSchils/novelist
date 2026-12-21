@@ -95,6 +95,14 @@ needs a reason tied to goal 1.
   restores the selection from before the step; for a grouped deletion
   that is the caret where it started. Any edit (formatting too) goes
   through the same path, so it is undoable. History is unbounded for now.
+- **Clipboard:** Ctrl+X/C/V carry plain text (CF_UNICODETEXT) only, so
+  no foreign formatting reaches the page. A pasted line becomes a
+  paragraph; blank lines, indents, tabs and control characters are
+  dropped, as Word and browsers add them as layout, not text. A one-line
+  paste keeps its edge spaces, since it may land mid-sentence. Copy joins
+  paragraphs with line breaks and writes a scene break as `* * *`. Cut
+  deletes only once the copy succeeded. Paste and cut are undo steps of
+  their own.
 - **IME:** IMM32 first. Move to TSF only if IMM32 falls short.
 - **Rendering is event-driven:** nothing redraws without input, so idle
   CPU is 0%.

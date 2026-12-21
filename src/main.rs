@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::time::Instant;
 
 use novelist::caret::{Caret, Move, Selection, Unit, around, highlight};
-use novelist::document::{Document, Paragraph, Pos};
+use novelist::document::{Document, Paragraph, Pos, clean_paste};
 use novelist::history::{Group, History};
 use novelist::layout::{FONT_SIZE, LINE, Layouts};
 use novelist::scroll::{GAP, Scroll};
@@ -12,7 +12,9 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Gdi::{InvalidateRect, ValidateRect};
+use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Memory::*;
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -22,27 +24,17 @@ use windows_numerics::Vector2;
 /// Widest text column, in DIPs.
 const COLUMN: f32 = 680.0;
 const MARGIN: f32 = 60.0;
-const PAPER: D2D1_COLOR_F = D2D1_COLOR_F {
-    r: 0.98,
-    g: 0.97,
-    b: 0.95,
-    a: 1.0,
-};
-const INK: D2D1_COLOR_F = D2D1_COLOR_F {
-    r: 0.13,
-    g: 0.13,
-    b: 0.13,
-    a: 1.0,
-};
+const fn rgb(r: f32, g: f32, b: f32) -> D2D1_COLOR_F {
+    D2D1_COLOR_F { r, g, b, a: 1.0 }
+}
+const PAPER: D2D1_COLOR_F = rgb(0.98, 0.97, 0.95);
+const INK: D2D1_COLOR_F = rgb(0.13, 0.13, 0.13);
 /// Selected text's background.
-const MARK: D2D1_COLOR_F = D2D1_COLOR_F {
-    r: 0.78,
-    g: 0.85,
-    b: 0.96,
-    a: 1.0,
-};
+const MARK: D2D1_COLOR_F = rgb(0.78, 0.85, 0.96);
 const SCROLL_TIMER: usize = 1;
 const DRAG_TIMER: usize = 2;
+/// Not imported from Win32_System_Ole, which would be the only use of that feature.
+const CF_UNICODETEXT: u32 = 13;
 
 struct App {
     hwnd: HWND,
@@ -157,41 +149,54 @@ impl App {
     }
 
     /// Handles a navigation key, with Shift extending the selection, Ctrl+A
-    /// and undo/redo; false for any other key.
+    /// undo/redo and the clipboard; false for any other key.
     fn key(&mut self, vk: VIRTUAL_KEY) -> bool {
         let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
         let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
-        let mv = match (vk, ctrl) {
-            (VK_LEFT, false) => Move::Left,
-            (VK_RIGHT, false) => Move::Right,
-            (VK_LEFT, true) => Move::WordLeft,
-            (VK_RIGHT, true) => Move::WordRight,
-            (VK_HOME, false) => Move::LineStart,
-            (VK_END, false) => Move::LineEnd,
-            (VK_HOME, true) => Move::DocStart,
-            (VK_END, true) => Move::DocEnd,
-            (VK_UP, _) => Move::Up,
-            (VK_DOWN, _) => Move::Down,
-            (VK_PRIOR, _) => return self.page(Move::Up, shift),
-            (VK_NEXT, _) => return self.page(Move::Down, shift),
-            (VK_DELETE, _) => {
-                self.erase(if ctrl { Move::WordRight } else { Move::Right });
-                return true;
+        match (vk, ctrl) {
+            (VK_LEFT, false) => self.navigate(Move::Left, shift),
+            (VK_RIGHT, false) => self.navigate(Move::Right, shift),
+            (VK_LEFT, true) => self.navigate(Move::WordLeft, shift),
+            (VK_RIGHT, true) => self.navigate(Move::WordRight, shift),
+            (VK_HOME, false) => self.navigate(Move::LineStart, shift),
+            (VK_END, false) => self.navigate(Move::LineEnd, shift),
+            (VK_HOME, true) => self.navigate(Move::DocStart, shift),
+            (VK_END, true) => self.navigate(Move::DocEnd, shift),
+            (VK_UP, _) => self.navigate(Move::Up, shift),
+            (VK_DOWN, _) => self.navigate(Move::Down, shift),
+            (VK_PRIOR, _) => self.page(Move::Up, shift),
+            (VK_NEXT, _) => self.page(Move::Down, shift),
+            (VK_DELETE, _) => self.erase(if ctrl { Move::WordRight } else { Move::Right }),
+            (VK_Z, true) => self.undo(shift),
+            (VK_Y, true) => self.undo(true),
+            (VK_C, true) => {
+                self.copy();
             }
-            (VK_Z, true) => return self.undo(shift),
-            (VK_Y, true) => return self.undo(true),
+            (VK_X, true) => {
+                if self.copy() {
+                    self.edit("", None);
+                }
+            }
+            (VK_V, true) => {
+                let text = clipboard(self.hwnd).map_or(String::new(), |t| clean_paste(&t));
+                if !text.is_empty() {
+                    self.edit(&text, None);
+                }
+            }
             (VK_A, true) => {
                 self.sel = Selection::at(Caret::default());
                 self.sel
                     .apply(Move::DocEnd, true, &self.doc, &mut self.layouts);
                 self.invalidate();
-                return true;
             }
             _ => return false,
-        };
-        self.sel.apply(mv, shift, &self.doc, &mut self.layouts);
-        self.reveal();
+        }
         true
+    }
+
+    fn navigate(&mut self, mv: Move, extend: bool) {
+        self.sel.apply(mv, extend, &self.doc, &mut self.layouts);
+        self.reveal();
     }
 
     /// A typed UTF-16 unit: text, Enter or Backspace (Ctrl+Backspace by word).
@@ -235,14 +240,54 @@ impl App {
         self.settle(start);
     }
 
+    /// Puts the selection on the clipboard as plain text. False when there is
+    /// none or the clipboard is busy, so Ctrl+X then deletes nothing.
+    fn copy(&self) -> bool {
+        let (s, e) = self.sel.range();
+        if s == e {
+            return false;
+        }
+        let text: Vec<u16> = self
+            .doc
+            .text(s, e)
+            .replace('\n', "\r\n")
+            .encode_utf16()
+            .chain([0])
+            .collect();
+        unsafe {
+            if OpenClipboard(Some(self.hwnd)).is_err() {
+                return false;
+            }
+            let put = || -> Result<()> {
+                EmptyClipboard()?;
+                let mem = GlobalAlloc(GMEM_MOVEABLE, text.len() * 2)?;
+                let p = GlobalLock(mem) as *mut u16;
+                if !p.is_null() {
+                    std::ptr::copy_nonoverlapping(text.as_ptr(), p, text.len());
+                    let _ = GlobalUnlock(mem);
+                }
+                // The clipboard owns the memory only once this succeeds.
+                match SetClipboardData(CF_UNICODETEXT, Some(HANDLE(mem.0))) {
+                    Ok(_) if !p.is_null() => Ok(()),
+                    r => {
+                        let _ = GlobalFree(Some(mem));
+                        r.map(|_| ())
+                    }
+                }
+            };
+            let ok = put().is_ok();
+            let _ = CloseClipboard();
+            ok
+        }
+    }
+
     /// Ctrl+Z, or with `redo` Ctrl+Y and Ctrl+Shift+Z.
-    fn undo(&mut self, redo: bool) -> bool {
+    fn undo(&mut self, redo: bool) {
         self.release();
         let (doc, layouts, sel) = (&mut self.doc, &mut self.layouts, &mut self.sel);
         if let Some(start) = self.history.undo(redo, doc, layouts, sel) {
             self.settle(start);
         }
-        true
     }
 
     /// After paragraphs from `start` on changed: the view's top paragraph may
@@ -258,7 +303,7 @@ impl App {
     }
 
     /// PgUp/PgDn: moves the caret a screen of lines and the view along with it.
-    fn page(&mut self, mv: Move, extend: bool) -> bool {
+    fn page(&mut self, mv: Move, extend: bool) {
         let lines = ((self.view().1 - 2.0 * MARGIN) / LINE).max(1.0) as usize;
         let before = self.caret_top();
         for _ in 0..lines {
@@ -269,7 +314,6 @@ impl App {
             self.scroll_by(after - before);
         }
         self.reveal();
-        true
     }
 
     /// The caret line's top in view DIPs, or infinite when it is more than a
@@ -515,6 +559,28 @@ impl App {
             let _ = ValidateRect(Some(self.hwnd), None);
         }
         Ok(())
+    }
+}
+
+/// The clipboard's text, if it holds any.
+fn clipboard(hwnd: HWND) -> Option<String> {
+    unsafe {
+        OpenClipboard(Some(hwnd)).ok()?;
+        let text = GetClipboardData(CF_UNICODETEXT).ok().and_then(|h| {
+            let mem = HGLOBAL(h.0);
+            let p = GlobalLock(mem) as *const u16;
+            if p.is_null() {
+                return None;
+            }
+            let n = GlobalSize(mem) / 2;
+            let units = std::slice::from_raw_parts(p, n);
+            let len = units.iter().position(|&u| u == 0).unwrap_or(n);
+            let s = String::from_utf16_lossy(&units[..len]);
+            let _ = GlobalUnlock(mem);
+            Some(s)
+        });
+        let _ = CloseClipboard();
+        text
     }
 }
 

@@ -283,27 +283,72 @@ impl Document {
         start
     }
 
+    /// Each paragraph of `start..end` with the byte range of it inside.
+    fn spans(&self, start: Pos, end: Pos) -> impl Iterator<Item = (usize, Range<usize>)> {
+        (start.para..=end.para).map(move |i| {
+            let s = if i == start.para { start.offset } else { 0 };
+            let e = if i == end.para {
+                end.offset
+            } else {
+                self.paras[i].text.len()
+            };
+            (i, s..e)
+        })
+    }
+
+    /// The plain text of `start..end` with `\n` between paragraphs; a scene
+    /// break inside it copies as `* * *`.
+    pub fn text(&self, start: Pos, end: Pos) -> String {
+        self.check(start);
+        self.check(end);
+        assert!(start <= end, "text range reversed: {start:?}..{end:?}");
+        self.spans(start, end)
+            .map(|(i, r)| match self.paras[i].kind {
+                // At the range's end only its start is in, which holds nothing.
+                Kind::SceneBreak if i < end.para => "* * *",
+                _ => &self.paras[i].text[r],
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     /// Turns `f` off if all of `start..end` has it, otherwise on for all of it.
     pub fn toggle_format(&mut self, start: Pos, end: Pos, f: Format) {
         self.check(start);
         self.check(end);
         assert!(start <= end, "format range reversed: {start:?}..{end:?}");
-        let ranges: Vec<_> = (start.para..=end.para)
-            .map(|i| {
-                let s = if i == start.para { start.offset } else { 0 };
-                let e = if i == end.para {
-                    end.offset
-                } else {
-                    self.paras[i].text.len()
-                };
-                (i, s..e)
-            })
-            .collect();
+        let ranges: Vec<_> = self.spans(start, end).collect();
         let on = !ranges
             .iter()
             .all(|(i, r)| self.paras[*i].all_have(r.clone(), f));
         for (i, r) in ranges {
             self.paras[i].set_format(r, f, on);
         }
+    }
+}
+
+/// Pasted text made plain: each line becomes a paragraph, blank lines between
+/// them go, and so do control characters and (when there are several lines)
+/// the spaces around each. A single line keeps them, as it may go mid-sentence.
+pub fn clean_paste(s: &str) -> String {
+    let s: String = s
+        .chars()
+        .filter_map(|c| match c {
+            // Word's line break (\v), form feed and the Unicode separators.
+            '\r' | '\u{b}' | '\u{c}' | '\u{2028}' | '\u{2029}' => Some('\n'),
+            '\t' => Some(' '),
+            '\n' => Some(c),
+            c if c.is_control() => None,
+            c => Some(c),
+        })
+        .collect();
+    let lines: Vec<&str> = s.split('\n').filter(|l| !l.trim().is_empty()).collect();
+    match lines[..] {
+        [one] => one.to_string(),
+        _ => lines
+            .iter()
+            .map(|l| l.trim())
+            .collect::<Vec<_>>()
+            .join("\n"),
     }
 }
