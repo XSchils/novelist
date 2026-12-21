@@ -14,6 +14,18 @@ cargo build --release
 
 The exe is `target\release\novelist.exe`.
 
+## Install
+
+After a release build, add Novelist to the Start menu (no admin needed):
+
+```
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+It copies the exe to `%LOCALAPPDATA%\Programs\Novelist`; rerun it after a
+new build to update. `-Uninstall` removes the exe and the shortcut, and
+leaves the library in `%APPDATA%\Novelist` alone.
+
 ## Test
 
 ```
