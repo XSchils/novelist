@@ -51,6 +51,13 @@ needs a reason tied to goal 1.
     pure Rust and is heavy.
   - The cost is that the app is Windows-only. That's fine: it's for one
     user on one PC.
+- **Software render target** (`D2D1_RENDER_TARGET_TYPE_SOFTWARE`). The
+  DirectWrite spike (#5) measured the hardware target loading the NVIDIA
+  driver: it woke the discrete GPU and added 230-550 ms to startup and
+  about 30 MB of working set. The software target reached the first frame
+  in 80-100 ms and drew a keystroke in under 4 ms (median), well inside a
+  frame. If a frame ever gets close to 16 ms (say on a 4K screen), redraw
+  only the changed paragraph before reaching for the GPU.
 - **Editor model:** `Vec<Paragraph>`. Each paragraph is a `String` plus
   bold/italic runs and a kind (normal or scene break). There is one
   cached `IDWriteTextLayout` per paragraph, rebuilt only when that
@@ -82,7 +89,12 @@ update them.
 
 - Release exe: 3 MB or less.
 - Idle CPU: 0%.
-- Working set with a 10k-word chapter open: under 30 MB.
+- Memory with a 10k-word chapter open: private working set (what Task
+  Manager shows) under 25 MB, total working set under 40 MB. The spike
+  measured 21 MB and 36 MB in a 1920x991 window at 120 dpi. About 15 MB
+  of that is shared system DLLs, and the software back buffer grows with
+  the window size. The earlier 30 MB total was not reachable with
+  Direct2D loaded.
 - Cold start to first frame: under 150 ms.
 - Keystroke to frame: under one frame at 60 Hz.
 
