@@ -303,13 +303,13 @@ fn lines(l: &IDWriteTextLayout) -> Vec<DWRITE_LINE_METRICS> {
     v
 }
 
-fn to_u16(text: &str, byte: usize) -> u32 {
+pub(crate) fn to_u16(text: &str, byte: usize) -> u32 {
     text[..byte].encode_utf16().count() as u32
 }
 
 /// The byte offset of UTF-16 position `u`. A scene break's layout shows
 /// `* * *` but its text is empty, so every position there maps to 0.
-fn to_byte(text: &str, u: u32) -> usize {
+pub(crate) fn to_byte(text: &str, u: u32) -> usize {
     let mut n = 0;
     for (i, c) in text.char_indices() {
         if n >= u {

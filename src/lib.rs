@@ -3,5 +3,6 @@
 pub mod caret;
 pub mod document;
 pub mod history;
+pub mod ime;
 pub mod layout;
 pub mod scroll;
