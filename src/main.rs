@@ -2,15 +2,17 @@
 
 use std::cell::RefCell;
 
-use novelist::document::{Document, Kind, Paragraph};
+use novelist::caret::{Caret, Move};
+use novelist::document::{Document, Paragraph};
+use novelist::layout::{FONT_SIZE, LINE, Layouts};
 use novelist::scroll::{GAP, Scroll};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Gdi::{InvalidateRect, ValidateRect};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Result, w};
 use windows_numerics::Vector2;
@@ -18,8 +20,6 @@ use windows_numerics::Vector2;
 /// Widest text column, in DIPs.
 const COLUMN: f32 = 680.0;
 const MARGIN: f32 = 60.0;
-const FONT_SIZE: f32 = 20.0;
-const LINE: f32 = FONT_SIZE * 1.5;
 const PAPER: D2D1_COLOR_F = D2D1_COLOR_F {
     r: 0.98,
     g: 0.97,
@@ -34,62 +34,6 @@ const INK: D2D1_COLOR_F = D2D1_COLOR_F {
 };
 const SCROLL_TIMER: usize = 1;
 
-/// One cached layout and its height per paragraph, dropped when the column width changes.
-struct Layouts {
-    dw: IDWriteFactory,
-    format: IDWriteTextFormat,
-    width: f32,
-    cache: Vec<Option<(IDWriteTextLayout, f32)>>,
-}
-
-impl Layouts {
-    fn get(&mut self, doc: &Document, i: usize) -> &(IDWriteTextLayout, f32) {
-        self.cache.resize(doc.paragraphs().len(), None);
-        let (dw, format, width) = (&self.dw, &self.format, self.width);
-        self.cache[i].get_or_insert_with(|| {
-            build(dw, format, width, &doc.paragraphs()[i]).expect("DirectWrite layout")
-        })
-    }
-}
-
-fn build(
-    dw: &IDWriteFactory,
-    format: &IDWriteTextFormat,
-    width: f32,
-    p: &Paragraph,
-) -> Result<(IDWriteTextLayout, f32)> {
-    let scene = p.kind() == Kind::SceneBreak;
-    let text: Vec<u16> = if scene { "* * *" } else { p.text() }
-        .encode_utf16()
-        .collect();
-    unsafe {
-        let l = dw.CreateTextLayout(&text, format, width, f32::MAX)?;
-        if scene {
-            l.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
-        }
-        // Runs are in bytes; DirectWrite ranges are in UTF-16 units.
-        let (mut at, mut start) = (0, 0);
-        for r in p.runs() {
-            let length = p.text()[at..at + r.len].encode_utf16().count() as u32;
-            let range = DWRITE_TEXT_RANGE {
-                startPosition: start,
-                length,
-            };
-            if r.style.bold {
-                l.SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, range)?;
-            }
-            if r.style.italic {
-                l.SetFontStyle(DWRITE_FONT_STYLE_ITALIC, range)?;
-            }
-            at += r.len;
-            start += length;
-        }
-        let mut m = DWRITE_TEXT_METRICS::default();
-        l.GetMetrics(&mut m)?;
-        Ok((l, m.height))
-    }
-}
-
 struct App {
     hwnd: HWND,
     d2d: ID2D1Factory,
@@ -97,6 +41,7 @@ struct App {
     doc: Document,
     layouts: Layouts,
     scroll: Scroll,
+    caret: Caret,
     /// Wheel distance not yet scrolled, in DIPs.
     pending: f32,
 }
@@ -124,11 +69,8 @@ impl App {
     fn resize(&mut self) {
         // Rebuilt at the new size on the next paint.
         self.rt = None;
-        let width = (self.view().0 - 2.0 * MARGIN).clamp(100.0, COLUMN);
-        if width != self.layouts.width {
-            self.layouts.width = width;
-            self.layouts.cache.clear();
-        }
+        self.layouts
+            .set_width((self.view().0 - 2.0 * MARGIN).clamp(100.0, COLUMN));
         self.scroll_by(0.0);
         self.invalidate();
     }
@@ -181,6 +123,90 @@ impl App {
         self.invalidate();
     }
 
+    /// Handles a navigation key; false for any other key.
+    fn key(&mut self, vk: VIRTUAL_KEY) -> bool {
+        let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
+        let mv = match (vk, ctrl) {
+            (VK_LEFT, false) => Move::Left,
+            (VK_RIGHT, false) => Move::Right,
+            (VK_LEFT, true) => Move::WordLeft,
+            (VK_RIGHT, true) => Move::WordRight,
+            (VK_HOME, false) => Move::LineStart,
+            (VK_END, false) => Move::LineEnd,
+            (VK_HOME, true) => Move::DocStart,
+            (VK_END, true) => Move::DocEnd,
+            (VK_UP, _) => Move::Up,
+            (VK_DOWN, _) => Move::Down,
+            (VK_PRIOR, _) => return self.page(Move::Up),
+            (VK_NEXT, _) => return self.page(Move::Down),
+            _ => return false,
+        };
+        self.caret.apply(mv, &self.doc, &mut self.layouts);
+        self.reveal();
+        true
+    }
+
+    /// PgUp/PgDn: moves the caret a screen of lines and the view along with it.
+    fn page(&mut self, mv: Move) -> bool {
+        let lines = ((self.view().1 - 2.0 * MARGIN) / LINE).max(1.0) as usize;
+        let before = self.caret_top();
+        for _ in 0..lines {
+            self.caret.apply(mv, &self.doc, &mut self.layouts);
+        }
+        let after = self.caret_top();
+        if before.is_finite() && after.is_finite() {
+            self.scroll_by(after - before);
+        }
+        self.reveal();
+        true
+    }
+
+    /// The caret line's top in view DIPs, or infinite when it is more than a
+    /// few screens away (walking further would lay out the whole chapter).
+    fn caret_top(&mut self) -> f32 {
+        let far = 3.0 * self.view().1;
+        let (doc, layouts) = (&self.doc, &mut self.layouts);
+        let target = self.caret.pos.para;
+        let (mut i, mut y) = (self.scroll.para, MARGIN - self.scroll.offset);
+        while i < target && y < far {
+            y += layouts.get(doc, i).1 + GAP;
+            i += 1;
+        }
+        while i > target && y > -far {
+            i -= 1;
+            y -= layouts.get(doc, i).1 + GAP;
+        }
+        match i.cmp(&target) {
+            std::cmp::Ordering::Less => f32::INFINITY,
+            std::cmp::Ordering::Greater => f32::NEG_INFINITY,
+            std::cmp::Ordering::Equal => y + self.caret.point(doc, layouts).1,
+        }
+    }
+
+    /// Scrolls just enough to keep the caret line inside the margins, or
+    /// centres it after a long jump.
+    fn reveal(&mut self) {
+        let h = self.view().1;
+        let top = self.caret_top();
+        let delta = if top.is_infinite() {
+            self.scroll = Scroll {
+                para: self.caret.pos.para,
+                offset: 0.0,
+            };
+            MARGIN + self.caret.point(&self.doc, &mut self.layouts).1 + LINE / 2.0 - h / 2.0
+        } else if top < MARGIN {
+            top - MARGIN
+        } else if top + LINE > h - MARGIN {
+            top + LINE - (h - MARGIN)
+        } else {
+            0.0
+        };
+        // Stops a wheel animation; its timer ends on the next tick.
+        self.pending = 0.0;
+        self.scroll_by(delta);
+        self.invalidate();
+    }
+
     fn invalidate(&self) {
         unsafe {
             let _ = InvalidateRect(Some(self.hwnd), None, false);
@@ -217,7 +243,7 @@ impl App {
             // Whole device pixels, so scrolled glyphs reuse their cached rasterisation.
             let px = GetDpiForWindow(self.hwnd) as f32 / 96.0;
             let snap = |v: f32| (v * px).round() / px;
-            let x = ((w - self.layouts.width) / 2.0).max(0.0);
+            let x = ((w - self.layouts.width()) / 2.0).max(0.0);
             // Start at the anchor, then step back over paragraphs reaching into the top margin.
             let mut i = self.scroll.para;
             let mut y = MARGIN - self.scroll.offset;
@@ -228,16 +254,31 @@ impl App {
             rt.BeginDraw();
             rt.Clear(Some(&PAPER));
             while i < self.doc.paragraphs().len() && y < h {
-                let (l, height) = self.layouts.get(&self.doc, i);
+                let (l, height) = self.layouts.get(&self.doc, i).clone();
                 rt.DrawTextLayout(
                     Vector2 {
                         x: snap(x),
                         y: snap(y),
                     },
-                    l,
+                    &l,
                     &brush,
                     D2D1_DRAW_TEXT_OPTIONS_NONE,
                 );
+                if i == self.caret.pos.para {
+                    let (cx, cy) = self.caret.point(&self.doc, &mut self.layouts);
+                    // From the ascent to the descent, two device pixels wide.
+                    let top = snap(y + cy + LINE * 0.8 - FONT_SIZE * 0.95);
+                    let left = snap(x + cx);
+                    rt.FillRectangle(
+                        &D2D_RECT_F {
+                            left,
+                            top,
+                            right: left + 2.0 / px,
+                            bottom: top + FONT_SIZE * 1.2,
+                        },
+                        &brush,
+                    );
+                }
                 y += height + GAP;
                 i += 1;
             }
@@ -272,19 +313,8 @@ fn main() -> Result<()> {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)?;
         let d2d: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
-        let dw: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
-        let format = dw.CreateTextFormat(
-            w!("Georgia"),
-            None,
-            DWRITE_FONT_WEIGHT_NORMAL,
-            DWRITE_FONT_STYLE_NORMAL,
-            DWRITE_FONT_STRETCH_NORMAL,
-            FONT_SIZE,
-            w!("en-us"),
-        )?;
-        // Uniform, so a fallback font (say for 漢字) can't make one line taller.
-        format.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, LINE, LINE * 0.8)?;
 
+        let layouts = Layouts::new()?;
         let instance = GetModuleHandleW(None)?.into();
         let class = w!("Novelist");
         RegisterClassW(&WNDCLASSW {
@@ -314,13 +344,9 @@ fn main() -> Result<()> {
                 d2d,
                 rt: None,
                 doc: load(),
-                layouts: Layouts {
-                    dw,
-                    format,
-                    width: 0.0,
-                    cache: Vec::new(),
-                },
+                layouts,
                 scroll: Scroll::default(),
+                caret: Caret::default(),
                 pending: 0.0,
             })
         });
@@ -348,6 +374,10 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             with_app(|a| a.wheel(notches))
         }
         WM_TIMER => with_app(App::tick),
+        WM_KEYDOWN => match with_app(|a| a.key(VIRTUAL_KEY(wparam.0 as u16))) {
+            Some(true) => Some(()),
+            _ => None,
+        },
         WM_DPICHANGED => {
             // The render target is rebuilt at the new DPI on the next paint.
             with_app(|a| a.rt = None);
