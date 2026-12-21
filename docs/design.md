@@ -32,6 +32,20 @@ over, and its data was discarded.
   chapters. It opens on the current chapter, so Ctrl+O, Down, Enter is
   the next chapter. The list is read from disk each time it opens, so
   files changed outside the app show up.
+  Managing happens in the same list, from the keyboard. An action that
+  needs a name asks for it on the filter line; Enter does it, Esc drops
+  the question, and a name Windows can't take (or one already used)
+  shows why in its place. Ctrl+N makes `NNN Title.md` after the last
+  chapter and opens it; Ctrl+Shift+N makes a book folder and shows it.
+  F2 renames the highlighted chapter's file, keeping its number; it
+  starts from the old title. Before a file is renamed the queued saves
+  are written and waited for, so none recreates the old name, and the
+  open chapter follows its file. Ctrl+Up/Down move the highlighted
+  chapter by swapping its number with the neighbour's, through a
+  temporary name so two chapters of one title can swap. No rename ever
+  replaces another file. Delete asks first, then deletes the file for
+  good (the daily backup holds it); deleting the open chapter leaves an
+  empty page that saves nowhere.
 - Formatting is limited to bold, italic and scene break (`* * *`),
   all from the keyboard. The Inkstone paste spike (#4) showed bold, italic
   and bold+italic survive a CF_HTML paste. Alignment does not, so the
