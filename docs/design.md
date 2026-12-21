@@ -63,6 +63,10 @@ needs a reason tied to goal 1.
   cached `IDWriteTextLayout` per paragraph, rebuilt only when that
   paragraph or the column width changes, and only visible paragraphs
   are drawn. Chapters are a few thousand words, so a rope isn't needed.
+  Positions are (paragraph, byte offset) on a char boundary; a bad one
+  panics rather than clamping, since clamping would hide bugs that corrupt
+  text. A scene break holds no text: merging into one drops the break, and
+  typing into one turns it back into a normal paragraph.
 - **IME:** IMM32 first. Move to TSF only if IMM32 falls short.
 - **Rendering is event-driven:** nothing redraws without input, so idle
   CPU is 0%.
