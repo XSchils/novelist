@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::time::Instant;
 
 use novelist::caret::{Caret, Move, Selection, Unit, around, highlight};
-use novelist::document::{Document, Paragraph, Pos, clean_paste};
+use novelist::document::{Document, Format, Paragraph, Pos, Style, clean_paste};
 use novelist::history::{Group, History};
 use novelist::ime::Composition;
 use novelist::layout::{FONT_SIZE, LINE, Layouts};
@@ -67,6 +67,8 @@ struct App {
     heading: Option<(IDWriteTextLayout, f32)>,
     /// The IME composition being typed, shown inline.
     ime: Option<Composition>,
+    /// Ctrl+B/I at a caret: the style typed next there.
+    typing: Option<(Pos, Style)>,
 }
 
 impl App {
@@ -163,8 +165,8 @@ impl App {
         self.invalidate();
     }
 
-    /// Handles a navigation key, with Shift extending the selection, Ctrl+A
-    /// undo/redo and the clipboard; false for any other key.
+    /// Handles a navigation key, with Shift extending the selection, Ctrl+A,
+    /// undo/redo, the clipboard and formatting; false for any other key.
     fn key(&mut self, vk: VIRTUAL_KEY) -> bool {
         let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
         let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
@@ -196,6 +198,8 @@ impl App {
                     self.edit(&text, None);
                 }
             }
+            (VK_B, true) => self.format(Format::Bold),
+            (VK_I, true) => self.format(Format::Italic),
             (VK_A, true) => {
                 self.sel = Selection::at(Caret::default());
                 self.sel.apply(Move::DocEnd, true, &self.doc, &mut self.layouts);
@@ -314,19 +318,41 @@ impl App {
         self.edit("", group);
     }
 
+    /// The style Ctrl+B/I set for the caret, if it hasn't moved since.
+    fn typing(&self) -> Option<Style> {
+        let (s, e) = self.sel.range();
+        self.typing.filter(|(p, _)| (s, e) == (*p, *p)).map(|(_, style)| style)
+    }
+
+    /// Ctrl+B/I: toggles `f` on the selection, or at a caret for what is typed next.
+    fn format(&mut self, f: Format) {
+        let (s, e) = self.sel.range();
+        if s == e {
+            let mut style = self.typing().unwrap_or(self.sel.style(&self.doc));
+            *f.of(&mut style) ^= true;
+            self.typing = Some((s, style));
+        } else {
+            self.change(None, |doc, _| doc.toggle_format(s, e, f));
+        }
+    }
+
     /// Replaces the selection with `text` as an undo step that may join `group`.
     fn edit(&mut self, text: &str, group: Option<Group>) {
+        let typing = self.typing();
+        self.change(group, |doc, sel| {
+            let style = typing.unwrap_or(sel.style(doc));
+            sel.replace_as(text, style, doc);
+        });
+    }
+
+    /// Runs `edit` as an undo step that may join `group` (see `History::change`).
+    fn change(&mut self, group: Option<Group>, edit: impl FnOnce(&mut Document, &mut Selection)) {
         // A drag's start may no longer exist.
         self.release();
+        self.typing = None;
         let start = self.sel.range().0.para;
-        self.history.change(
-            &mut self.doc,
-            &mut self.layouts,
-            &mut self.sel,
-            group,
-            Instant::now(),
-            |doc, sel| sel.replace(text, doc),
-        );
+        let (doc, layouts, sel) = (&mut self.doc, &mut self.layouts, &mut self.sel);
+        self.history.change(doc, layouts, sel, group, Instant::now(), edit);
         self.settle(start);
     }
 
@@ -776,6 +802,7 @@ fn main() -> Result<()> {
                 title,
                 heading: None,
                 ime: None,
+                typing: None,
             })
         });
         // Sends WM_SIZE, which lays out the page.

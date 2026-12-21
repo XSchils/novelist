@@ -1,7 +1,7 @@
 //! The caret and how each navigation key moves it. Moves within a paragraph's
 //! wrapped lines hit-test its DirectWrite layout.
 
-use crate::document::{Document, Pos};
+use crate::document::{Document, Pos, Style};
 use crate::layout::Layouts;
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::core::BOOL;
@@ -200,8 +200,18 @@ impl Selection {
     /// paragraph) in the style before it, leaving the caret after it.
     /// Its layouts are left stale: `History::change` drops them.
     pub fn replace(&mut self, text: &str, doc: &mut Document) {
+        self.replace_as(text, self.style(doc), doc);
+    }
+
+    /// The style typing takes here: that of the text before the selection.
+    pub fn style(&self, doc: &Document) -> Style {
+        let s = self.range().0;
+        doc.paragraphs()[s.para].style_at(s.offset)
+    }
+
+    /// `replace` with the text in `style`.
+    pub fn replace_as(&mut self, text: &str, style: Style, doc: &mut Document) {
         let (s, e) = self.range();
-        let style = doc.paragraphs()[s.para].style_at(s.offset);
         doc.delete(s, e);
         let end = doc.insert(s, text, style);
         *self = Selection::at(Caret::at(end));

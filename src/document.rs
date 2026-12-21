@@ -16,7 +16,7 @@ pub enum Format {
 }
 
 impl Format {
-    fn of(self, s: &mut Style) -> &mut bool {
+    pub fn of(self, s: &mut Style) -> &mut bool {
         match self {
             Format::Bold => &mut s.bold,
             Format::Italic => &mut s.italic,

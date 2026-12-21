@@ -28,6 +28,9 @@ over, and its data was discarded.
   all from the keyboard. The Inkstone paste spike (#4) showed bold, italic
   and bold+italic survive a CF_HTML paste. Alignment does not, so the
   scene break is the literal text `* * *` and needs no styling.
+  Ctrl+B/I toggle on the selection (off only if all of it has the style)
+  or, at a caret, set the style typed next there until the caret moves.
+  There is no toolbar.
 - Autosave and daily backups run silently.
 - "Copy chapter" puts CF_HTML and plain text on the clipboard together.
 
