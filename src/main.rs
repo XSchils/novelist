@@ -362,10 +362,8 @@ impl App {
             (VK_C, true) => _ = self.copy(),
             (VK_X, true) => _ = self.copy().then(|| self.edit("", None)),
             (VK_V, true) => {
-                let text = clipboard(self.hwnd).map_or(String::new(), |t| clean_paste(&t));
-                if !text.is_empty() {
-                    self.edit(&text, None);
-                }
+                let text = clipboard(self.hwnd).map(|t| clean_paste(&t));
+                _ = text.filter(|t| !t.is_empty()).map(|t| self.edit(&t, None));
             }
             (VK_B, true) => self.format(|s| &mut s.bold),
             (VK_I, true) => self.format(|s| &mut s.italic),
