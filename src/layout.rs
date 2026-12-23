@@ -83,10 +83,8 @@ impl Layouts {
 
     /// Paragraphs `old` were replaced by `count` others: drops their layouts.
     pub fn replace(&mut self, old: std::ops::Range<usize>, count: usize) {
-        if old.start < self.cache.len() {
-            let end = old.end.min(self.cache.len());
-            self.cache.splice(old.start..end, std::iter::repeat_n(None, count));
-        }
+        let n = self.cache.len();
+        self.cache.splice(old.start.min(n)..old.end.min(n), std::iter::repeat_n(None, count));
     }
 
     /// Paragraph `i`'s layout and height.
