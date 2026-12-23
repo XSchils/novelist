@@ -305,7 +305,8 @@ impl App {
     }
 
     fn wheel(&mut self, notches: f32) {
-        if self.guide {
+        // The page is hidden, so it stays where it was.
+        if self.guide || self.list.is_some() {
             return;
         }
         let mut lines = 3u32;
