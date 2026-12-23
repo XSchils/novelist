@@ -24,28 +24,24 @@ type Job = (PathBuf, String);
 
 /// A background thread that writes saves in order. Dropping it waits for
 /// the queued ones, so closing the app never loses the last save.
-pub struct Saver {
-    tx: Option<Sender<Job>>,
-    thread: Option<JoinHandle<()>>,
-}
+pub struct Saver(Option<(Sender<Job>, JoinHandle<()>)>);
 
 impl Default for Saver {
     fn default() -> Self {
         let (tx, rx) = channel();
-        Self { tx: Some(tx), thread: Some(std::thread::spawn(move || run(rx))) }
+        Self(Some((tx, std::thread::spawn(move || run(rx)))))
     }
 }
 
 impl Saver {
     pub fn save(&self, path: PathBuf, text: String) {
-        self.tx.as_ref().map(|tx| tx.send((path, text)));
+        self.0.as_ref().map(|(tx, _)| tx.send((path, text)));
     }
 }
 
 impl Drop for Saver {
     fn drop(&mut self) {
-        self.tx = None;
-        self.thread.take().map(JoinHandle::join);
+        self.0.take().map(|(tx, thread)| (drop(tx), thread.join()));
     }
 }
 
