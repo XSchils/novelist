@@ -552,12 +552,6 @@ impl App {
         let (doc, layouts, sel) = (&mut self.doc, &mut self.layouts, &mut self.sel);
         self.history.change(doc, layouts, sel, group, Instant::now(), edit);
         self.settle(start);
-        self.dirty();
-    }
-
-    /// Restarts the countdown to a save, so it runs a second after typing stops.
-    fn dirty(&self) {
-        unsafe { SetTimer(Some(self.hwnd), SAVE_TIMER, 1000, None) };
     }
 
     /// Saves the chapter in the background if it changed since the last save.
@@ -606,16 +600,17 @@ impl App {
         let (doc, layouts, sel) = (&mut self.doc, &mut self.layouts, &mut self.sel);
         if let Some(start) = self.history.undo(redo, doc, layouts, sel) {
             self.settle(start);
-            self.dirty();
         }
     }
 
     /// After paragraphs from `start` on changed: the view's top paragraph may
     /// be gone, so it moves up to `start` and reveal() scrolls back to the caret.
+    /// Also restarts the countdown to a save, so it runs a second after typing stops.
     fn settle(&mut self, start: usize) {
         if self.scroll.para > start {
             self.scroll = Scroll { para: start, offset: 0.0 };
         }
+        unsafe { SetTimer(Some(self.hwnd), SAVE_TIMER, 1000, None) };
         self.reveal();
     }
 
