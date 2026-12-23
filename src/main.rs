@@ -299,10 +299,8 @@ impl App {
         let idle = self.pending == 0.0;
         self.pending -= notches * step;
         if idle {
+            unsafe { SetTimer(Some(self.hwnd), SCROLL_TIMER, 10, None) };
             self.tick();
-            if self.pending != 0.0 {
-                unsafe { SetTimer(Some(self.hwnd), SCROLL_TIMER, 10, None) };
-            }
         }
     }
 
