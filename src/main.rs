@@ -125,12 +125,11 @@ impl App {
         ((self.view().0 - self.layouts.width()) / 2.0).max(0.0)
     }
 
-    /// Moves `delta` DIPs and returns how far it really moved.
-    fn scroll_by(&mut self, delta: f32) -> f32 {
+    /// Moves `delta` DIPs.
+    fn scroll_by(&mut self, delta: f32) {
         let (mut s, view, n) = (self.scroll, self.view().1, self.doc.paragraphs().len());
-        let moved = s.scroll_by(delta, view, n, |i| self.tall(i));
+        s.scroll_by(delta, view, n, |i| self.tall(i));
         self.scroll = s;
-        moved
     }
 
     fn resize(&mut self) {
@@ -305,8 +304,9 @@ impl App {
     // ponytail: frames are paced by WM_TIMER (~64 Hz); a vsync-paced loop if it ever looks uneven.
     fn tick(&mut self) {
         let step = if self.pending.abs() < 1.0 { self.pending } else { self.pending * 0.35 };
-        let moved = self.scroll_by(step);
-        self.pending = if moved == step { self.pending - step } else { 0.0 };
+        let before = self.scroll;
+        self.scroll_by(step);
+        self.pending = if self.scroll == before { 0.0 } else { self.pending - step };
         if self.pending == 0.0 {
             unsafe { _ = KillTimer(Some(self.hwnd), SCROLL_TIMER) };
         }
