@@ -57,7 +57,7 @@ impl Caret {
             }
             Move::Up | Move::Down => self.vertical(doc, layouts, mv == Move::Down),
             Move::DocStart => Caret::default(),
-            Move::DocEnd => Caret::at(doc_end(doc)),
+            Move::DocEnd => Caret::at(doc.end()),
         };
     }
 
@@ -101,7 +101,7 @@ impl Caret {
         let (para, line) = match (down, self.pos.para) {
             (true, p) if i + 1 < lines_here.len() => (p, i + 1),
             (true, p) if p + 1 < n => (p + 1, 0),
-            (true, _) => return Caret::at(doc_end(doc)),
+            (true, _) => return Caret::at(doc.end()),
             (false, p) if i > 0 => (p, i - 1),
             (false, p) if p > 0 => (p - 1, lines(&layouts.get(doc, p - 1).0).len() - 1),
             (false, _) => return Caret::default(),
@@ -345,9 +345,4 @@ fn word_left(doc: &Document, p: Pos) -> Pos {
 /// Where the run of characters in `c`'s class that ends `head` starts.
 fn class_start(head: &str, c: char) -> Option<usize> {
     head.char_indices().rev().take_while(|&(_, ch)| class(ch) == class(c)).last().map(|(i, _)| i)
-}
-
-fn doc_end(doc: &Document) -> Pos {
-    let n = doc.paragraphs().len();
-    Pos::new(n - 1, doc.paragraphs()[n - 1].text().len())
 }

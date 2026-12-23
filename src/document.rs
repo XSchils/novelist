@@ -196,6 +196,12 @@ impl Document {
         &self.paras
     }
 
+    /// The position after the last character.
+    pub fn end(&self) -> Pos {
+        let last = self.paras.len() - 1;
+        Pos::new(last, self.paras[last].text.len())
+    }
+
     /// Panics on a position outside the document or inside a UTF-8 character:
     /// that is a caller bug, and silently clamping would corrupt text.
     fn check(&self, pos: Pos) {

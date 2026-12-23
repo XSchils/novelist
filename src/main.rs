@@ -584,9 +584,7 @@ impl App {
     /// Ctrl+Shift+C: the whole chapter as CF_HTML (for Inkstone, keeping bold
     /// and italic) and as plain text for anything else.
     fn copy_chapter(&self) -> bool {
-        let last = self.doc.paragraphs().len() - 1;
-        let end = Pos::new(last, self.doc.paragraphs()[last].text().len());
-        let text = utf16(&self.doc.text(Pos::default(), end));
+        let text = utf16(&self.doc.text(Pos::default(), self.doc.end()));
         let html = cf_html(&self.doc.html()).into_bytes().into_iter().chain([0]).collect();
         let cf_html = unsafe { RegisterClipboardFormatW(w!("HTML Format")) };
         put_clipboard(self.hwnd, &[(cf_html, html), (CF_UNICODETEXT, text)])
