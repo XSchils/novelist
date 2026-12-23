@@ -360,11 +360,7 @@ impl App {
             (VK_Y, true) => self.undo(true),
             (VK_C, true) if shift => _ = self.copy_chapter(),
             (VK_C, true) => _ = self.copy(),
-            (VK_X, true) => {
-                if self.copy() {
-                    self.edit("", None);
-                }
-            }
+            (VK_X, true) => _ = self.copy().then(|| self.edit("", None)),
             (VK_V, true) => {
                 let text = clipboard(self.hwnd).map_or(String::new(), |t| clean_paste(&t));
                 if !text.is_empty() {
