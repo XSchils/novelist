@@ -1080,7 +1080,7 @@ fn main() -> Result<()> {
             lpszClassName: class,
             lpfnWndProc: Some(wndproc),
             hCursor: LoadCursorW(None, IDC_IBEAM)?,
-            // Icon 1 is assets/novelist.ico, embedded by build.rs.
+            // Icon 1 is in assets/novelist.res, linked by build.rs.
             hIcon: LoadIconW(Some(instance), PCWSTR(1 as _))?,
             ..Default::default()
         });

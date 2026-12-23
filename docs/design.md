@@ -214,9 +214,11 @@ needs a reason tied to goal 1.
 
 ## Icon and install
 
-- `build.rs` turns `assets/novelist.ico` into a compiled resource (.res)
-  and passes it to link.exe, which takes .res files directly. That needs
-  no rc.exe (Windows SDK) and no build dependency such as `embed-resource`.
+- `assets/novelist.res` is `assets/novelist.ico` as a compiled resource.
+  `build.rs` passes it to link.exe, which takes .res files directly. That
+  needs no rc.exe (Windows SDK) and no build dependency such as
+  `embed-resource`. A new icon needs a new .res, made once with rc.exe from
+  the line `1 ICON "novelist.ico"`.
 - `install.ps1` copies the exe to `%LOCALAPPDATA%\Programs\Novelist` and
   adds a shortcut in the user's Start menu, so there's no admin and no
   installer. Copying keeps the shortcut working after `cargo clean` and lets
