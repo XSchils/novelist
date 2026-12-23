@@ -9,7 +9,8 @@ pub const FONT_SIZE: f32 = 20.0;
 /// Height of every line, in DIPs.
 pub const LINE: f32 = FONT_SIZE * 1.5;
 const TITLE_SIZE: f32 = FONT_SIZE * 1.6;
-const NOTE_SIZE: f32 = FONT_SIZE * 0.85;
+/// The size of the chapter's length in the corner.
+pub const NOTE_SIZE: f32 = FONT_SIZE * 0.85;
 
 pub struct Layouts {
     dw: IDWriteFactory,
@@ -67,33 +68,22 @@ impl Layouts {
         self.cache.clear();
     }
 
-    /// One unwrapped line at the column width, italic for `italic`. Returns
-    /// it and the width of its text.
-    pub fn line(&self, text: &str, italic: bool) -> Result<(IDWriteTextLayout, f32)> {
+    /// One unwrapped line at the column width, `size` tall and italic for
+    /// `italic`. Returns it and the width of its text.
+    pub fn line(&self, text: &str, size: f32, italic: bool) -> Result<(IDWriteTextLayout, f32)> {
         let text: Vec<u16> = text.encode_utf16().collect();
         unsafe {
             let l = self.dw.CreateTextLayout(&text, &self.format, self.width, LINE)?;
             l.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+            let all = DWRITE_TEXT_RANGE { startPosition: 0, length: text.len() as u32 };
+            l.SetFontSize(size, all)?;
             if italic {
-                let all = DWRITE_TEXT_RANGE { startPosition: 0, length: text.len() as u32 };
                 l.SetFontStyle(DWRITE_FONT_STYLE_ITALIC, all)?;
             }
             let mut m = DWRITE_TEXT_METRICS::default();
             l.GetMetrics(&mut m)?;
             Ok((l, m.widthIncludingTrailingWhitespace))
         }
-    }
-
-    /// One italic line smaller than the text, and its width.
-    pub fn note(&self, text: &str) -> Result<(IDWriteTextLayout, f32)> {
-        let (l, _) = self.line(text, true)?;
-        let length = text.encode_utf16().count() as u32;
-        let mut m = DWRITE_TEXT_METRICS::default();
-        unsafe {
-            l.SetFontSize(NOTE_SIZE, DWRITE_TEXT_RANGE { startPosition: 0, length })?;
-            l.GetMetrics(&mut m)?;
-        }
-        Ok((l, m.width))
     }
 
     /// Paragraphs `old` were replaced by `count` others: drops their layouts.

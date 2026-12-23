@@ -12,7 +12,7 @@ use novelist::document::{Document, Format, Pos, Style, cf_html, clean_paste};
 use novelist::history::{Group, History};
 use novelist::ime::Composition;
 use novelist::keys;
-use novelist::layout::{FONT_SIZE, LINE, Layouts};
+use novelist::layout::{FONT_SIZE, LINE, Layouts, NOTE_SIZE};
 use novelist::library::{Ask, Item, Moves, Picker};
 use novelist::save::Saver;
 use novelist::scroll::{GAP, Scroll};
@@ -868,7 +868,7 @@ impl App {
                 let top = ((h - th - (lines + 1) as f32 * LINE) / 2.0).clamp(0.0, MARGIN);
                 rt.DrawTextLayout(at(top), &title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                 let put = |text, italic, x, y, color| -> Result<()> {
-                    let (l, _) = self.layouts.line(text, italic)?;
+                    let (l, _) = self.layouts.line(text, FONT_SIZE, italic)?;
                     brush.SetColor(color);
                     let origin = Vector2 { x: snap(x), y: snap(y) };
                     rt.DrawTextLayout(origin, &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
@@ -895,7 +895,7 @@ impl App {
                 let (title, th) = self.layouts.title(&list.book_name())?;
                 rt.DrawTextLayout(at(y), &title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                 y += th + LINE;
-                let (query, qw) = self.layouts.line(&list.line(), false)?;
+                let (query, qw) = self.layouts.line(&list.line(), FONT_SIZE, false)?;
                 rt.DrawTextLayout(at(y), &query, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                 if list.error.is_none() && !matches!(list.ask, Some(Ask::Delete(_))) {
                     bar(x + qw, y);
@@ -911,7 +911,8 @@ impl App {
                             &mark,
                         );
                     }
-                    let (l, _) = self.layouts.line(&e.label, matches!(e.item, Item::Book(_)))?;
+                    let (l, _) =
+                        self.layouts.line(&e.label, FONT_SIZE, matches!(e.item, Item::Book(_)))?;
                     rt.DrawTextLayout(at(y), &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                     y += LINE;
                 }
@@ -935,12 +936,13 @@ impl App {
             }
             // The chapter's length, when there is room for it beside the text.
             let n = count::characters(&self.doc);
-            let (rough, w) = self.layouts.note(&count::rough(n))?;
+            let note = |text: String| self.layouts.line(&text, NOTE_SIZE, true);
+            let (rough, w) = note(count::rough(n))?;
             let right = NOTE.0 + w;
             let shown = page && n > 0 && right + LINE <= x;
             self.corner = if shown { right } else { 0.0 };
             if shown {
-                let l = if self.hover { self.layouts.note(&count::exact(n))?.0 } else { rough };
+                let l = if self.hover { note(count::exact(n))?.0 } else { rough };
                 brush.SetColor(if self.hover { &INK } else { &FAINT });
                 let origin = Vector2 { x: snap(NOTE.0), y: snap(NOTE.1) };
                 rt.DrawTextLayout(origin, &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
