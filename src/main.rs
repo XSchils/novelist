@@ -1152,7 +1152,6 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             unsafe { PostQuitMessage(0) };
             Some(())
         }
-        WM_ERASEBKGND => return LRESULT(1),
         WM_PAINT => with_app(|a| a.paint().expect("paint")),
         WM_SIZE => with_app(App::resize),
         WM_MOUSEWHEEL => {
