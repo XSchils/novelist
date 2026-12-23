@@ -1012,8 +1012,7 @@ fn read(path: Option<PathBuf>) -> (String, Document, Option<PathBuf>) {
 
 /// The title in a chapter's file name.
 fn title(path: &Path) -> String {
-    let name = path.file_name().map(|s| s.to_string_lossy());
-    name.as_deref().and_then(chapter::parse_file_name).map_or("Untitled", |c| c.1).to_owned()
+    chapter::parse_path(path).map_or("Untitled", |c| c.1).to_owned()
 }
 
 /// `%APPDATA%\\Novelist`, where the app keeps everything.
