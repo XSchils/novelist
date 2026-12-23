@@ -1033,11 +1033,7 @@ fn state_file() -> PathBuf {
 fn backup() {
     let t = unsafe { GetLocalTime() };
     let today = format!("{:04}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay);
-    std::env::var_os("APPDATA").map(|appdata| {
-        std::thread::spawn(move || {
-            novelist::backup::daily(&PathBuf::from(appdata).join("Novelist"), &today)
-        })
-    });
+    std::thread::spawn(move || novelist::backup::daily(&appdata(), &today));
 }
 
 /// Covers the whole monitor the window is on, taskbar included.
