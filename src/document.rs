@@ -62,7 +62,10 @@ impl Paragraph {
 
     /// Each run's byte range in the text, with its style.
     pub fn spans(&self) -> impl Iterator<Item = (Range<usize>, Style)> + '_ {
-        spans(&self.runs)
+        self.runs.iter().scan(0, |end, r| {
+            *end += r.len;
+            Some((*end - r.len..*end, r.style))
+        })
     }
 
     /// Appends styled text; how a loader builds a paragraph.
@@ -75,26 +78,34 @@ impl Paragraph {
             return;
         }
         self.kind = Kind::Normal;
-        self.text.insert_str(at, s);
-        let tail = split_runs(&mut self.runs, at);
+        let tail = self.split_off(at);
+        self.text += s;
         self.runs.push(Run { len: s.len(), style });
-        self.runs.extend(tail);
-        normalize(&mut self.runs);
+        self.append(tail);
     }
 
     /// Cuts off the text from `at` into a new normal paragraph.
     fn split_off(&mut self, at: usize) -> Paragraph {
-        Paragraph {
-            text: self.text.split_off(at),
-            runs: split_runs(&mut self.runs, at),
-            kind: Kind::Normal,
+        let mut tail = Paragraph { text: self.text.split_off(at), ..Self::default() };
+        let cut = self.spans().enumerate().find(|(_, (r, _))| at < r.end);
+        if let Some((i, (r, style))) = cut {
+            tail.runs = self.runs.split_off(i);
+            if at > r.start {
+                self.runs.push(Run { len: at - r.start, style });
+                tail.runs[0].len -= at - r.start;
+            }
         }
+        tail
     }
 
     fn append(&mut self, other: Paragraph) {
         self.text.push_str(&other.text);
         self.runs.extend(other.runs);
-        normalize(&mut self.runs);
+        self.runs.dedup_by(|next, prev| {
+            let same = prev.style == next.style;
+            prev.len += same.then_some(next.len).unwrap_or(0);
+            same
+        });
     }
 
     fn remove(&mut self, range: Range<usize>) {
@@ -108,41 +119,12 @@ impl Paragraph {
     }
 
     fn set_format(&mut self, range: Range<usize>, f: Format, on: bool) {
-        let tail = split_runs(&mut self.runs, range.end);
-        let mut mid = split_runs(&mut self.runs, range.start);
-        mid.iter_mut().for_each(|r| *f(&mut r.style) = on);
-        self.runs.extend(mid);
-        self.runs.extend(tail);
-        normalize(&mut self.runs);
+        let tail = self.split_off(range.end);
+        let mut mid = self.split_off(range.start);
+        mid.runs.iter_mut().for_each(|r| *f(&mut r.style) = on);
+        self.append(mid);
+        self.append(tail);
     }
-}
-
-/// Splits `runs` at byte `at`, leaving the head in `runs` and returning the tail.
-fn split_runs(runs: &mut Vec<Run>, at: usize) -> Vec<Run> {
-    let Some((i, (r, _))) = spans(runs).enumerate().find(|(_, (r, _))| at < r.end) else {
-        return Vec::new();
-    };
-    let mut tail = runs.split_off(i);
-    if at > r.start {
-        runs.push(Run { len: at - r.start, style: tail[0].style });
-        tail[0].len -= at - r.start;
-    }
-    tail
-}
-
-fn spans(runs: &[Run]) -> impl Iterator<Item = (Range<usize>, Style)> + '_ {
-    runs.iter().scan(0, |end, r| {
-        *end += r.len;
-        Some((*end - r.len..*end, r.style))
-    })
-}
-
-fn normalize(runs: &mut Vec<Run>) {
-    runs.dedup_by(|next, prev| {
-        let same = prev.style == next.style;
-        prev.len += same.then_some(next.len).unwrap_or(0);
-        same
-    });
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
