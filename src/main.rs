@@ -739,7 +739,7 @@ impl App {
         }
         self.set_hover(over);
         if self.drag.is_some() {
-            self.mouse = self.point(lparam);
+            self.mouse = (x, y);
             self.drag_to();
             if self.edge() != 0.0 {
                 unsafe { SetTimer(Some(self.hwnd), DRAG_TIMER, 15, None) };
