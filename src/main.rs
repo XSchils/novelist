@@ -785,11 +785,9 @@ impl App {
 
     fn release(&mut self) {
         if self.drag.take().is_some() {
-            unsafe {
-                let _ = KillTimer(Some(self.hwnd), DRAG_TIMER);
-                // Sends WM_CAPTURECHANGED, which finds the app busy and is ignored.
-                let _ = ReleaseCapture();
-            }
+            // Sends WM_CAPTURECHANGED, which finds the app busy and is ignored.
+            // The drag timer ends on its next tick.
+            _ = unsafe { ReleaseCapture() };
         }
     }
 
