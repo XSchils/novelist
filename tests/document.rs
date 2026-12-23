@@ -1,6 +1,4 @@
-use novelist::document::{
-    Document, Format, Kind, Paragraph, Pos, Run, Style, cf_html, clean_paste,
-};
+use novelist::document::{Document, Format, Kind, Paragraph, Pos, Style, cf_html, clean_paste};
 
 const B: Style = Style { bold: true, italic: false };
 const I: Style = Style { bold: false, italic: true };
@@ -25,7 +23,7 @@ fn doc(paras: &[&str]) -> Document {
 fn new_document_has_one_empty_paragraph() {
     let d = Document::default();
     assert_eq!(texts(&d), [""]);
-    assert!(d.paragraphs()[0].runs().is_empty());
+    assert!(runs(&d, 0).is_empty());
 }
 
 #[test]
@@ -45,7 +43,7 @@ fn insert_multibyte_in_middle_and_edges() {
 fn insert_same_style_merges_runs() {
     let mut d = doc(&["ab"]);
     d.insert(Pos::new(0, 1), "x", P);
-    assert_eq!(d.paragraphs()[0].runs(), [Run { len: 3, style: P }]);
+    assert_eq!(runs(&d, 0), [("axb", P)]);
 }
 
 #[test]
@@ -83,8 +81,8 @@ fn split_at_start_middle_and_end() {
     d.split(Pos::new(0, 0));
     d.split(Pos::new(2, 2));
     assert_eq!(texts(&d), ["", "aéb", "ç", ""]);
-    assert!(d.paragraphs()[0].runs().is_empty());
-    assert!(d.paragraphs()[3].runs().is_empty());
+    assert!(runs(&d, 0).is_empty());
+    assert!(runs(&d, 3).is_empty());
 }
 
 #[test]
@@ -182,7 +180,7 @@ fn delete_everything_leaves_one_empty_paragraph() {
     let mut d = doc(&["ab", "", "çd"]);
     d.delete(Pos::new(0, 0), Pos::new(2, 3));
     assert_eq!(texts(&d), [""]);
-    assert!(d.paragraphs()[0].runs().is_empty());
+    assert!(runs(&d, 0).is_empty());
 }
 
 #[test]

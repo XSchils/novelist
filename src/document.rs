@@ -62,10 +62,6 @@ impl Paragraph {
         &self.text
     }
 
-    pub fn runs(&self) -> &[Run] {
-        &self.runs
-    }
-
     pub fn kind(&self) -> Kind {
         self.kind
     }
