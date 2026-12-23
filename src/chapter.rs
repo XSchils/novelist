@@ -20,11 +20,10 @@ pub fn parse_path(p: &Path) -> Option<(usize, &str)> {
 pub fn to_markdown(doc: &Document) -> String {
     doc.paragraphs()
         .iter()
-        // Markdown has no empty paragraph, so one would read back as a gap.
-        .filter(|p| p.kind() == Kind::SceneBreak || !p.text().trim().is_empty())
-        .map(|p| match p.kind() {
-            Kind::SceneBreak => "* * *".to_owned(),
-            Kind::Normal => paragraph(p),
+        .filter_map(|p| match p.kind() {
+            Kind::SceneBreak => Some("* * *".to_owned()),
+            // Markdown has no empty paragraph, so one would read back as a gap.
+            Kind::Normal => (!p.text().trim().is_empty()).then(|| paragraph(p)),
         })
         .collect::<Vec<_>>()
         .join("\n\n")
