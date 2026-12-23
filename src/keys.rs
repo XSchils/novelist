@@ -48,7 +48,7 @@ pub const GUIDE: [&[Group]; 2] = [
                 ("Delete", "delete chapter"),
             ],
         ),
-        ("App", &[("F1", "this guide"), ("Alt+F4", "close")]),
+        ("App", &[("F1", "this guide"), ("Ctrl+1 to 4", "page colour"), ("Alt+F4", "close")]),
     ],
 ];
 

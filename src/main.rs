@@ -14,6 +14,7 @@ use novelist::ime::Composition;
 use novelist::keys;
 use novelist::layout::{FONT_SIZE, LINE, Layouts, NOTE_SIZE};
 use novelist::library::{Ask, Item, Moves, Picker};
+use novelist::paper::{self, PAPERS};
 use novelist::save::Saver;
 use novelist::scroll::{GAP, Scroll};
 use novelist::state::Spot;
@@ -40,17 +41,11 @@ use windows_numerics::Vector2;
 const COLUMN: f32 = 680.0;
 /// Space above and below the text, and the least beside it, in DIPs.
 const MARGIN: f32 = 3.0 * LINE;
-const fn rgb(r: f32, g: f32, b: f32) -> D2D1_COLOR_F {
+/// Direct2D's form of a 0xRRGGBB colour.
+fn rgb(c: u32) -> D2D1_COLOR_F {
+    let [_, r, g, b] = c.to_be_bytes().map(|v| v as f32 / 255.0);
     D2D1_COLOR_F { r, g, b, a: 1.0 }
 }
-const PAPER: D2D1_COLOR_F = rgb(0.98, 0.97, 0.95);
-const INK: D2D1_COLOR_F = rgb(0.13, 0.13, 0.13);
-/// Selected text's background.
-const MARK: D2D1_COLOR_F = rgb(0.78, 0.85, 0.96);
-/// The chapter's length, until the mouse is over it.
-const FAINT: D2D1_COLOR_F = rgb(0.78, 0.75, 0.71);
-/// What a shortcut does, in the guide.
-const SOFT: D2D1_COLOR_F = rgb(0.42, 0.4, 0.37);
 /// The length's top-left corner, in DIPs.
 const NOTE: (f32, f32) = (30.0, 18.0);
 const SCROLL_TIMER: usize = 1;
@@ -97,6 +92,8 @@ struct App {
     list: Option<Picker>,
     /// The guide to the shortcuts is open (F1), over the page or the list.
     guide: bool,
+    /// The page's colours (Ctrl+1 to 4), as an index into [`PAPERS`].
+    paper: usize,
     /// The right edge of the corner that shows the chapter's length, in DIPs; 0 while hidden.
     corner: f32,
     /// The mouse is over that corner.
@@ -344,11 +341,22 @@ impl App {
     }
 
     /// Handles a navigation key, with Shift extending the selection, Ctrl+A,
-    /// undo/redo, the clipboard and formatting; false for any other key. While
-    /// the guide is open every key but F1 and Esc, which close it, does nothing.
+    /// undo/redo, the clipboard and formatting; false for any other key.
+    /// Ctrl+1 to 4 change the page's colours wherever they are pressed. While
+    /// the guide is open every other key but F1 and Esc, which close it, does
+    /// nothing.
     fn key(&mut self, vk: VIRTUAL_KEY) -> bool {
         let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
         let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
+        // Windows reports AltGr as Ctrl+Alt, and AltGr with a digit types a character.
+        let alt = unsafe { GetKeyState(VK_MENU.0 as i32) } < 0;
+        let digit = vk.0.wrapping_sub(VK_1.0) as usize;
+        if ctrl && !alt && digit < PAPERS.len() {
+            self.paper = digit;
+            self.keep(paper_file(), digit.to_string());
+            self.invalidate();
+            return true;
+        }
         if vk == VK_F1 || self.guide {
             if matches!(vk, VK_F1 | VK_ESCAPE) {
                 self.release();
@@ -593,9 +601,13 @@ impl App {
     fn remember(&self) {
         let Some(path) = self.path.clone() else { return };
         let spot = Spot { path, caret: self.sel.caret, scroll: self.scroll };
-        let file = state_file();
+        self.keep(state_file(), spot.to_text());
+    }
+
+    /// Writes one of the app's own small files in the background.
+    fn keep(&self, file: PathBuf, text: String) {
         file.parent().map(std::fs::create_dir_all);
-        self.saver.save(file, spot.to_text());
+        self.saver.save(file, text);
     }
 
     /// Puts the selection on the clipboard as plain text. False when there is
@@ -835,11 +847,15 @@ impl App {
                         presentOptions: D2D1_PRESENT_OPTIONS_NONE,
                     },
                 )?;
-                let brush = rt.CreateSolidColorBrush(&INK, None)?;
-                let mark = rt.CreateSolidColorBrush(&MARK, None)?;
+                let brush = rt.CreateSolidColorBrush(&rgb(0), None)?;
+                let mark = rt.CreateSolidColorBrush(&rgb(0), None)?;
                 self.rt = Some((rt, brush, mark));
             }
             let (rt, brush, mark) = self.rt.clone().unwrap();
+            let paper = &PAPERS[self.paper];
+            let ink = rgb(paper.ink);
+            brush.SetColor(&ink);
+            mark.SetColor(&rgb(paper.mark));
             let h = self.view().1;
             // Whole device pixels, so scrolled glyphs reuse their cached rasterisation.
             let px = 1.0 / self.scale();
@@ -859,7 +875,7 @@ impl App {
             // Include paragraphs reaching into the top margin.
             let (mut i, mut y) = self.walk_back(0.0);
             rt.BeginDraw();
-            rt.Clear(Some(&PAPER));
+            rt.Clear(Some(&rgb(paper.page)));
             let page = self.list.is_none() && !self.guide;
             if self.guide {
                 let (title, th) = self.layouts.title("Keys")?;
@@ -878,17 +894,16 @@ impl App {
                 for column in keys::GUIDE {
                     let mut y = top + th + LINE;
                     for (heading, rows) in column {
-                        put(heading, true, x, y, &INK)?;
+                        put(heading, true, x, y, &ink)?;
                         for (key, does) in *rows {
                             y += LINE;
-                            put(key, false, x, y, &INK)?;
-                            put(does, false, x + keys::KEYS, y, &SOFT)?;
+                            put(key, false, x, y, &ink)?;
+                            put(does, false, x + keys::KEYS, y, &rgb(paper.soft))?;
                         }
                         y += 2.0 * LINE;
                     }
                     x += keys::COLUMN;
                 }
-                brush.SetColor(&INK);
             } else if let Some(list) = &self.list {
                 // The book's name, the filter with a caret, then a page of rows.
                 let mut y = MARGIN;
@@ -943,10 +958,9 @@ impl App {
             self.corner = if shown { right } else { 0.0 };
             if shown {
                 let l = if self.hover { note(count::exact(n))?.0 } else { rough };
-                brush.SetColor(if self.hover { &INK } else { &FAINT });
+                brush.SetColor(&rgb(if self.hover { paper.ink } else { paper.faint }));
                 let origin = Vector2 { x: snap(NOTE.0), y: snap(NOTE.1) };
                 rt.DrawTextLayout(origin, &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
-                brush.SetColor(&INK);
             }
             match rt.EndDraw(None, None) {
                 Err(e) if e.code() == D2DERR_RECREATE_TARGET => self.rt = None,
@@ -1080,6 +1094,12 @@ fn state_file() -> PathBuf {
     appdata().join("state.txt")
 }
 
+/// Where the page chosen with Ctrl+1 to 4 is kept. Not in `state.txt`, which
+/// only exists once a chapter has been open.
+fn paper_file() -> PathBuf {
+    appdata().join("paper.txt")
+}
+
 /// Starts today's backup of `%APPDATA%\Novelist\library` on its own thread;
 /// it is silent, and a failed or cut-off one is redone on the next launch.
 fn backup() {
@@ -1148,6 +1168,7 @@ fn main() -> Result<()> {
         let (title, doc, path) = read(open);
         let spot = spot.filter(|s| Some(&s.path) == path.as_ref()).map(|s| s.fit(&doc));
         let saved = chapter::to_markdown(&doc);
+        let paper = paper::parse(&std::fs::read_to_string(paper_file()).unwrap_or_default());
         APP.with(|a| {
             *a.borrow_mut() = Some(App {
                 hwnd,
@@ -1172,6 +1193,7 @@ fn main() -> Result<()> {
                 saver: Saver::default(),
                 list: None,
                 guide: false,
+                paper,
                 corner: 0.0,
                 hover: false,
             })

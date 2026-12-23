@@ -67,9 +67,17 @@ over, and its data was discarded.
 - F1 shows a guide to the shortcuts, grouped in two columns, in place of
   the page or the chapter list; F1 or Esc goes back to it as it was. With
   no menus or toolbar, nothing else in the app says what the keys are.
-  Every other key, click and scroll does nothing meanwhile, so text that
-  can't be seen can't change. The table in `src/keys.rs` is written by
+  Every other key (but Ctrl+1 to 4, below), click and scroll does nothing
+  meanwhile, so text that can't be seen can't change. The table in `src/keys.rs` is written by
   hand, so a new shortcut needs a line there.
+- Ctrl+1 to 4 change the page's colour: cream (the default), manuscript
+  (darker), newsprint (as dark, but hardly yellow) and white. A full
+  screen of near-white is a lot of light, and glare gets in the way of
+  goal 1. It works at once and silently, over the page, the chapter list
+  and the guide. Each page in `src/paper.rs` has its own ink, greys and
+  highlight, as one set fades on a darker page; `tests/paper.rs` checks
+  their contrast. AltGr with a digit still types its character. There is
+  no dark page, custom colour or switching by time of day.
 - Autosave and daily backups run silently.
 - Ctrl+Shift+C copies the whole chapter (not its title, which Inkstone
   takes in its own field) as CF_HTML and plain text together. The HTML is
@@ -79,8 +87,8 @@ over, and its data was discarded.
 ## Out of scope, on purpose
 
 Story bible, stats (but for the chapter's length above), word goals,
-streaks, heatmaps, version-history UI, toolbars, side panels, themes, fonts
-or colours to pick, sync, accounts and any MCP/AI integration. Each one was a distraction last time. Adding one back
+streaks, heatmaps, version-history UI, toolbars, side panels, fonts to pick,
+themes or colours beyond the four pages above, sync, accounts and any MCP/AI integration. Each one was a distraction last time. Adding one back
 needs a reason tied to goal 1.
 
 ## Stack
@@ -196,6 +204,9 @@ needs a reason tied to goal 1.
   still exists) on the same spot, pulled back inside the text if the file
   was edited elsewhere. The book is the chapter's folder, so an empty page
   remembers nothing.
+- `%APPDATA%\Novelist\paper.txt` holds the chosen page's index, written when
+  it changes. It is apart from `state.txt`, which an empty page doesn't
+  write. A missing or damaged file means cream.
 - Backups: on the first launch each day, the library is copied to
   `%APPDATA%\Novelist\backups\YYYY-MM-DD\`. The newest 10 are kept.
   The copy goes to a `.tmp` folder that is renamed when done, so a copy
