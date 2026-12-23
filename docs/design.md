@@ -55,6 +55,14 @@ over, and its data was discarded.
   Ctrl+Shift+D splits the paragraph at the caret around a scene break,
   keeping the text before it as a paragraph only if there is some, so
   the caret always lands in a paragraph after the break. There is no toolbar.
+- The chapter's length in characters, without whitespace, the title or
+  scene breaks, faint at the top left of the screen and fixed there. It is
+  the one stat allowed back in: it answers "is this chapter too long?"
+  without leaving the page. To stay out of the way it is worded to the
+  nearest thousand (*about eight thousand*), so it doesn't flicker while
+  typing; the mouse over it shows the exact number in ink. It has no
+  target, warning, setting or key, and is hidden for an empty chapter, in
+  the chapter list, and when it doesn't fit beside the column.
 - Autosave and daily backups run silently.
 - Ctrl+Shift+C copies the whole chapter (not its title, which Inkstone
   takes in its own field) as CF_HTML and plain text together. The HTML is
@@ -63,9 +71,9 @@ over, and its data was discarded.
 
 ## Out of scope, on purpose
 
-Story bible, stats, word goals, streaks, heatmaps, version-history UI,
-toolbars, side panels, themes, fonts or colours to pick, sync, accounts and
-any MCP/AI integration. Each one was a distraction last time. Adding one back
+Story bible, stats (but for the chapter's length above), word goals,
+streaks, heatmaps, version-history UI, toolbars, side panels, themes, fonts
+or colours to pick, sync, accounts and any MCP/AI integration. Each one was a distraction last time. Adding one back
 needs a reason tied to goal 1.
 
 ## Stack

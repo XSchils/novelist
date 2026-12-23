@@ -9,6 +9,7 @@ pub const FONT_SIZE: f32 = 20.0;
 /// Height of every line, in DIPs.
 pub const LINE: f32 = FONT_SIZE * 1.5;
 const TITLE_SIZE: f32 = FONT_SIZE * 1.6;
+const NOTE_SIZE: f32 = FONT_SIZE * 0.85;
 
 pub struct Layouts {
     dw: IDWriteFactory,
@@ -81,6 +82,18 @@ impl Layouts {
             l.GetMetrics(&mut m)?;
             Ok((l, m.widthIncludingTrailingWhitespace))
         }
+    }
+
+    /// One italic line smaller than the text, and its width.
+    pub fn note(&self, text: &str) -> Result<(IDWriteTextLayout, f32)> {
+        let (l, _) = self.line(text, true)?;
+        let length = text.encode_utf16().count() as u32;
+        let mut m = DWRITE_TEXT_METRICS::default();
+        unsafe {
+            l.SetFontSize(NOTE_SIZE, DWRITE_TEXT_RANGE { startPosition: 0, length })?;
+            l.GetMetrics(&mut m)?;
+        }
+        Ok((l, m.width))
     }
 
     /// Paragraphs `old` were replaced by `count` others: drops their layouts.
