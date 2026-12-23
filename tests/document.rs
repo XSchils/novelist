@@ -56,13 +56,13 @@ fn insert_with_newlines_splits() {
 }
 
 #[test]
-#[should_panic(expected = "invalid position")]
+#[should_panic(expected = "is_char_boundary")]
 fn insert_inside_a_character_panics() {
     doc(&["é"]).insert(Pos::new(0, 1), "x", P);
 }
 
 #[test]
-#[should_panic(expected = "invalid position")]
+#[should_panic(expected = "out of bounds")]
 fn insert_past_last_paragraph_panics() {
     doc(&["a"]).insert(Pos::new(1, 0), "x", P);
 }

@@ -223,7 +223,6 @@ impl Document {
 
     /// Inserts `text`, splitting paragraphs at each `\n`. Returns the position after it.
     pub fn insert(&mut self, at: Pos, text: &str, style: Style) -> Pos {
-        self.check(at);
         let mut pos = at;
         for (i, line) in text.split('\n').enumerate() {
             if i > 0 {
@@ -237,7 +236,6 @@ impl Document {
 
     /// Splits a paragraph at `at` (Enter). Returns the start of the new paragraph.
     pub fn split(&mut self, at: Pos) -> Pos {
-        self.check(at);
         let tail = self.paras[at.para].split_off(at.offset);
         self.paras.insert(at.para + 1, tail);
         Pos::new(at.para + 1, 0)
@@ -258,7 +256,6 @@ impl Document {
     /// returns the start of the paragraph after it. Text before `at` stays
     /// as a paragraph of its own only when there is some.
     pub fn insert_scene_break(&mut self, at: Pos) -> Pos {
-        self.check(at);
         let tail = self.paras[at.para].split_off(at.offset);
         let i = at.para + usize::from(at.offset > 0);
         self.paras.splice(i..at.para + 1, [Paragraph::scene_break(), tail]);
