@@ -30,17 +30,6 @@ struct Step {
 }
 
 impl Step {
-    /// Puts `before` back in the document and swaps the two sides, so the
-    /// same call undoes and redoes. Returns the selection to restore.
-    fn flip(&mut self, doc: &mut Document, layouts: &mut Layouts) -> Selection {
-        let old = self.at..self.at + self.after;
-        layouts.replace(old.clone(), self.before.len());
-        self.after = self.before.len();
-        self.before = doc.splice(old, std::mem::take(&mut self.before));
-        std::mem::swap(&mut self.sel_before, &mut self.sel_after);
-        self.sel_after
-    }
-
     /// Folds `next` into this step if it only touched paragraphs this one produced.
     fn absorb(&mut self, next: Step) -> Option<Step> {
         let range = next.at.checked_sub(self.at).map(|i| i..i + next.before.len());
@@ -114,7 +103,13 @@ impl History {
         let (from, to) =
             if redo { (&mut self.redo, &mut self.undo) } else { (&mut self.undo, &mut self.redo) };
         let mut step = from.pop()?;
-        *sel = step.flip(doc, layouts);
+        // Swaps the step's two sides, so the same code undoes and redoes.
+        let old = step.at..step.at + step.after;
+        step.after = step.before.len();
+        layouts.replace(old.clone(), step.after);
+        step.before = doc.splice(old, std::mem::take(&mut step.before));
+        std::mem::swap(&mut step.sel_before, &mut step.sel_after);
+        *sel = step.sel_after;
         self.open = None;
         let at = step.at;
         to.push(step);
