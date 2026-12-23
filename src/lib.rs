@@ -7,6 +7,7 @@ pub mod count;
 pub mod document;
 pub mod history;
 pub mod ime;
+pub mod keys;
 pub mod layout;
 pub mod library;
 pub mod save;
