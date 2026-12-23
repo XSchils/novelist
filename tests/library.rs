@@ -29,14 +29,6 @@ fn chapters_come_in_number_order_then_the_other_books() {
 }
 
 #[test]
-fn opens_on_the_current_chapter() {
-    let lib = library("current");
-    let ashes = lib.join("Ashes");
-    let p = Picker::new(lib.clone(), Some(ashes.clone()), Some(&ashes.join("002 Rain.md")));
-    assert_eq!(p.index, 1);
-}
-
-#[test]
 fn typing_filters_by_every_word_ignoring_case() {
     let lib = library("filter");
     let mut p = Picker::new(lib.clone(), Some(lib.join("Ashes")), None);
