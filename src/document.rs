@@ -150,7 +150,6 @@ fn spans(runs: &[Run]) -> impl Iterator<Item = (Range<usize>, Style)> + '_ {
 }
 
 fn normalize(runs: &mut Vec<Run>) {
-    runs.retain(|r| r.len > 0);
     runs.dedup_by(|next, prev| {
         let same = prev.style == next.style;
         if same {
@@ -245,16 +244,14 @@ impl Document {
     }
 
     /// Joins paragraph `para + 1` onto `para`. A scene break on either side is
-    /// dropped instead, since it holds no text. Returns the join point.
-    pub fn merge(&mut self, para: usize) -> Pos {
+    /// dropped instead, since it holds no text.
+    pub fn merge(&mut self, para: usize) {
         let next = self.paras.remove(para + 1);
         let cur = &mut self.paras[para];
-        let offset = cur.text.len();
         match cur.kind {
             Kind::SceneBreak => *cur = next,
             Kind::Normal => cur.append(next),
         }
-        Pos::new(para, offset)
     }
 
     /// Puts a scene break at `at` (Ctrl+Shift+D), splitting its paragraph, and
@@ -268,18 +265,16 @@ impl Document {
         Pos::new(i + 1, 0)
     }
 
-    /// Deletes `start..end`, merging the end paragraph into the start one. Returns `start`.
-    pub fn delete(&mut self, start: Pos, end: Pos) -> Pos {
+    /// Deletes `start..end`, merging the end paragraph into the start one.
+    pub fn delete(&mut self, start: Pos, end: Pos) {
         self.check_range(start, end);
         if start.para == end.para {
-            self.paras[start.para].remove(start.offset..end.offset);
-            return start;
+            return self.paras[start.para].remove(start.offset..end.offset);
         }
         self.paras[end.para].remove(0..end.offset);
         self.paras[start.para].split_off(start.offset);
         self.paras.drain(start.para + 1..end.para);
         self.merge(start.para);
-        start
     }
 
     /// Each paragraph of `start..end` with the byte range of it inside.

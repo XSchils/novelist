@@ -6,15 +6,10 @@ use crate::document::{Document, Kind, Paragraph, Style};
 use std::path::Path;
 
 /// `007 Rain.md` → `(7, "Rain")`; `None` for anything else.
-pub fn parse_file_name(name: &str) -> Option<(usize, &str)> {
-    let (order, title) = name.strip_suffix(".md")?.split_once(' ')?;
+pub fn parse_path(p: &Path) -> Option<(usize, &str)> {
+    let (order, title) = p.file_name()?.to_str()?.strip_suffix(".md")?.split_once(' ')?;
     let order = order.bytes().all(|b| b.is_ascii_digit()).then(|| order.parse().ok()).flatten()?;
     Some((order, title))
-}
-
-/// [`parse_file_name`] of a path's file name.
-pub fn parse_path(p: &Path) -> Option<(usize, &str)> {
-    parse_file_name(p.file_name()?.to_str()?)
 }
 
 pub fn to_markdown(doc: &Document) -> String {

@@ -1,4 +1,4 @@
-use novelist::library::{Ask, Item, Picker};
+use novelist::library::{Ask, Picker};
 use std::fs;
 use std::path::PathBuf;
 
@@ -71,7 +71,7 @@ fn enter_opens_a_chapter_or_switches_book() {
     assert_eq!(p.choose(), None);
     assert_eq!((p.book_name(), p.query.as_str()), ("Bloom".into(), ""));
     assert_eq!(labels(&p), ["1  Seed", "Ashes"]);
-    assert_eq!(p.shown()[1].item, Item::Book(lib.join("Ashes")));
+    assert_eq!((&p.shown()[1].path, p.shown()[1].book), (&lib.join("Ashes"), true));
 }
 
 #[test]

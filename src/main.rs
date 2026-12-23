@@ -13,7 +13,7 @@ use novelist::history::{Group, History};
 use novelist::ime::Composition;
 use novelist::keys;
 use novelist::layout::{FONT_SIZE, LINE, Layouts, NOTE_SIZE};
-use novelist::library::{Ask, Item, Moves, Picker};
+use novelist::library::{Ask, Moves, Picker};
 use novelist::paper::{self, PAPERS};
 use novelist::save::Saver;
 use novelist::scroll::{GAP, Scroll};
@@ -349,7 +349,7 @@ impl App {
         let digit = vk.0.wrapping_sub(VK_1.0) as usize;
         if ctrl && !alt && digit < PAPERS.len() {
             self.paper = digit;
-            self.keep(paper_file(), digit.to_string());
+            self.keep("paper.txt", digit.to_string());
             self.invalidate();
             return true;
         }
@@ -401,8 +401,7 @@ impl App {
                 *sel = Selection::at(Caret::at(doc.insert_scene_break(sel.caret.pos)));
             }),
             (VK_A, true) => {
-                self.sel = Selection::at(Caret::default());
-                self.sel.apply(Move::DocEnd, true, &self.doc, &mut self.layouts);
+                self.sel = Selection { anchor: Pos::default(), caret: Caret::at(self.doc.end()) };
                 self.invalidate();
             }
             _ => return false,
@@ -597,13 +596,13 @@ impl App {
     fn remember(&self) {
         let Some(path) = self.path.clone() else { return };
         let spot = Spot { path, caret: self.sel.caret, scroll: self.scroll };
-        self.keep(state_file(), spot.to_text());
+        self.keep("state.txt", spot.to_text());
     }
 
     /// Writes one of the app's own small files in the background.
-    fn keep(&self, file: PathBuf, text: String) {
-        file.parent().map(std::fs::create_dir_all);
-        self.saver.save(file, text);
+    fn keep(&self, name: &str, text: String) {
+        let _ = std::fs::create_dir_all(appdata());
+        self.saver.save(appdata().join(name), text);
     }
 
     /// Puts the selection on the clipboard as plain text. False when there is
@@ -857,7 +856,7 @@ impl App {
             let px = 1.0 / self.scale();
             let snap = |v: f32| (v * px).round() / px;
             let x = self.column_x();
-            let at = |y| Vector2 { x: snap(x), y: snap(y) };
+            let at = |x, y| Vector2 { x: snap(x), y: snap(y) };
             let fill = |[l, t, r, b]: [f32; 4], brush: &ID2D1SolidColorBrush| {
                 let rc =
                     D2D_RECT_F { left: snap(l), top: snap(t), right: snap(r), bottom: snap(b) };
@@ -878,12 +877,11 @@ impl App {
                 let lines = keys::GUIDE.map(keys::lines).into_iter().max().unwrap_or(0);
                 // Higher than usual on a screen too short for the margins.
                 let top = ((h - th - (lines + 1) as f32 * LINE) / 2.0).clamp(0.0, MARGIN);
-                rt.DrawTextLayout(at(top), &title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                rt.DrawTextLayout(at(x, top), &title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                 let put = |text, italic, x, y, color| -> Result<()> {
                     let (l, _) = self.layouts.line(text, FONT_SIZE, italic)?;
                     brush.SetColor(color);
-                    let origin = Vector2 { x: snap(x), y: snap(y) };
-                    rt.DrawTextLayout(origin, &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                    rt.DrawTextLayout(at(x, y), &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                     Ok(())
                 };
                 let mut x = (self.view().0 / 2.0 - keys::COLUMN).max(0.0);
@@ -904,10 +902,10 @@ impl App {
                 // The book's name, the filter with a caret, then a page of rows.
                 let mut y = MARGIN;
                 let (title, th) = self.layouts.title(&list.book_name())?;
-                rt.DrawTextLayout(at(y), &title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                rt.DrawTextLayout(at(x, y), &title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                 y += th + LINE;
                 let (query, qw) = self.layouts.line(&list.line(), FONT_SIZE, false)?;
-                rt.DrawTextLayout(at(y), &query, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                rt.DrawTextLayout(at(x, y), &query, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                 if list.error.is_none() && !matches!(list.ask, Some(Ask::Delete(_))) {
                     bar(x + qw, y);
                 }
@@ -922,22 +920,21 @@ impl App {
                             &mark,
                         );
                     }
-                    let (l, _) =
-                        self.layouts.line(&e.label, FONT_SIZE, matches!(e.item, Item::Book(_)))?;
-                    rt.DrawTextLayout(at(y), &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                    let (l, _) = self.layouts.line(&e.label, FONT_SIZE, e.book)?;
+                    rt.DrawTextLayout(at(x, y), &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                     y += LINE;
                 }
             }
             while page && i < self.doc.paragraphs().len() && y < h {
                 if let Some((title, _)) = self.heading.as_ref().filter(|_| i == 0) {
-                    rt.DrawTextLayout(at(y), title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                    rt.DrawTextLayout(at(x, y), title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                 }
                 y += self.head(i);
                 let (l, height) = self.layouts.get(&self.doc, i).clone();
                 for [l, t, r, b] in highlight(&self.doc, &mut self.layouts, i, self.sel.range()) {
                     fill([x + l, y + t, x + r, y + b], &mark);
                 }
-                rt.DrawTextLayout(at(y), &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                rt.DrawTextLayout(at(x, y), &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                 if i == self.sel.caret.pos.para {
                     let (cx, cy) = self.sel.caret.point(&self.doc, &mut self.layouts);
                     bar(x + cx, y + cy);
@@ -955,8 +952,7 @@ impl App {
             if shown {
                 let l = if self.hover { note(count::exact(n))?.0 } else { rough };
                 brush.SetColor(&rgb(if self.hover { paper.ink } else { paper.faint }));
-                let origin = Vector2 { x: snap(NOTE.0), y: snap(NOTE.1) };
-                rt.DrawTextLayout(origin, &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                rt.DrawTextLayout(at(NOTE.0, NOTE.1), &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
             }
             match rt.EndDraw(None, None) {
                 Err(e) if e.code() == D2DERR_RECREATE_TARGET => self.rt = None,
@@ -980,9 +976,7 @@ unsafe fn ime_bytes(himc: HIMC, kind: IME_COMPOSITION_STRING) -> Vec<u8> {
 }
 
 unsafe fn ime_text(himc: HIMC, kind: IME_COMPOSITION_STRING) -> String {
-    let bytes = unsafe { ime_bytes(himc, kind) };
-    let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|&b| u16::from_le_bytes(b)).collect();
-    String::from_utf16_lossy(&units)
+    String::from_utf16le_lossy(&unsafe { ime_bytes(himc, kind) })
 }
 
 /// Before input that could move or edit around an unfinished composition:
@@ -1085,17 +1079,6 @@ fn appdata() -> PathBuf {
     std::env::var_os("APPDATA").map_or(PathBuf::new(), |a| PathBuf::from(a).join("Novelist"))
 }
 
-/// Where [`App::remember`] keeps the spot the app reopens on.
-fn state_file() -> PathBuf {
-    appdata().join("state.txt")
-}
-
-/// Where the page chosen with Ctrl+1 to 4 is kept. Not in `state.txt`, which
-/// only exists once a chapter has been open.
-fn paper_file() -> PathBuf {
-    appdata().join("paper.txt")
-}
-
 /// Starts today's backup of `%APPDATA%\Novelist\library` on its own thread;
 /// it is silent, and a failed or cut-off one is redone on the next launch.
 fn backup() {
@@ -1150,13 +1133,14 @@ fn main() -> Result<()> {
         backup();
         // The chapter on the command line, or else the one open last time if
         // it still exists; the caret and scroll come back when it is the same.
-        let spot = std::fs::read_to_string(state_file()).ok().and_then(|s| Spot::parse(&s));
+        let kept = |name| std::fs::read_to_string(appdata().join(name));
+        let spot = kept("state.txt").ok().and_then(|s| Spot::parse(&s));
         let open = std::env::args_os().nth(1).map(PathBuf::from);
         let open = open.or_else(|| spot.as_ref().map(|s| s.path.clone()).filter(|p| p.exists()));
         let (title, doc, path) = read(open);
         let spot = spot.filter(|s| Some(&s.path) == path.as_ref()).map(|s| s.fit(&doc));
         let saved = chapter::to_markdown(&doc);
-        let paper = paper::parse(&std::fs::read_to_string(paper_file()).unwrap_or_default());
+        let paper = paper::parse(&kept("paper.txt").unwrap_or_default());
         APP.set(Some(App {
             hwnd,
             d2d,

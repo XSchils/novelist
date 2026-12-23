@@ -6,24 +6,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum Item {
-    Chapter(PathBuf),
-    Book(PathBuf),
-}
-
-impl Item {
-    pub fn chapter(&self) -> Option<&Path> {
-        match self {
-            Item::Chapter(p) => Some(p),
-            Item::Book(_) => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
     pub label: String,
-    pub item: Item,
+    pub path: PathBuf,
+    /// A book's folder rather than a chapter's file.
+    pub book: bool,
 }
 
 fn listing(dir: &Path) -> impl Iterator<Item = PathBuf> {
@@ -46,13 +33,14 @@ fn chapters(book: &Path) -> Vec<(usize, PathBuf)> {
 pub fn entries(library: &Path, book: Option<&Path>) -> Vec<Entry> {
     let chapters = book.into_iter().flat_map(chapters).map(|(n, p)| Entry {
         label: format!("{n}  {}", parse_path(&p).map_or("", |c| c.1)),
-        item: Item::Chapter(p),
+        path: p,
+        book: false,
     });
     let mut books: Vec<_> =
         listing(library).filter(|p| p.is_dir() && Some(p.as_path()) != book).collect();
     books.sort();
     chapters
-        .chain(books.into_iter().map(|p| Entry { label: name(&p), item: Item::Book(p) }))
+        .chain(books.into_iter().map(|p| Entry { label: name(&p), path: p, book: true }))
         .collect()
 }
 
@@ -152,7 +140,7 @@ impl Picker {
     /// Lists `book`, with the chapter at `current` highlighted.
     pub fn new(library: PathBuf, book: Option<PathBuf>, current: Option<&Path>) -> Self {
         let entries = entries(&library, book.as_deref());
-        let index = current.and_then(|c| entries.iter().position(|e| e.item.chapter() == Some(c)));
+        let index = current.and_then(|c| entries.iter().position(|e| e.path == c));
         Self { library, book, entries, index: index.unwrap_or(0), ..Self::default() }
     }
 
@@ -197,7 +185,7 @@ impl Picker {
 
     /// The highlighted row's chapter, if it is one.
     pub fn chapter(&self) -> Option<PathBuf> {
-        self.shown().get(self.index)?.item.chapter().map(PathBuf::from)
+        self.shown().get(self.index).filter(|e| !e.book).map(|e| e.path.clone())
     }
 
     /// Asks for a name (a chapter's own title to rename it), or for Enter
@@ -244,9 +232,11 @@ impl Picker {
     /// chapter `by` places away in the book, so the two trade places.
     pub fn shift(&mut self, by: isize) -> io::Result<Moves> {
         let Some(a) = self.chapter() else { return Ok(Vec::new()) };
-        let i = self.entries.iter().position(|e| e.item.chapter() == Some(&a));
-        let next = i.and_then(|i| self.entries.get(i.checked_add_signed(by)?)?.item.chapter());
-        let Some(b) = next.map(PathBuf::from) else { return Ok(Vec::new()) };
+        let i = self.entries.iter().position(|e| e.path == a);
+        let next = i.and_then(|i| self.entries.get(i.checked_add_signed(by)?));
+        let Some(b) = next.filter(|e| !e.book).map(|e| e.path.clone()) else {
+            return Ok(Vec::new());
+        };
         let (a2, b2) = swap(&a, &b)?;
         *self = Self::new(std::mem::take(&mut self.library), self.book.take(), Some(&a2));
         Ok(vec![(a, Some(a2)), (b, Some(b2))])
@@ -255,12 +245,11 @@ impl Picker {
     /// Enter: a chapter's path to open, or for a book shows its chapters in
     /// place and returns `None`.
     pub fn choose(&mut self) -> Option<PathBuf> {
-        match self.shown().get(self.index)?.item.clone() {
-            Item::Chapter(p) => Some(p),
-            Item::Book(b) => {
-                *self = Self::new(std::mem::take(&mut self.library), Some(b), None);
-                None
-            }
+        let Entry { path, book, .. } = self.shown().get(self.index).copied()?.clone();
+        if !book {
+            return Some(path);
         }
+        *self = Self::new(std::mem::take(&mut self.library), Some(path), None);
+        None
     }
 }

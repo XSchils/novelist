@@ -89,7 +89,7 @@ fn split_at_start_middle_and_end() {
 fn merge_joins_text_and_runs() {
     let mut d = Document::from_paragraphs(vec![Paragraph::new("über "), Paragraph::new("")]);
     d.insert(Pos::new(1, 0), "größe", B);
-    assert_eq!(d.merge(0), Pos::new(0, "über ".len()));
+    d.merge(0);
     assert_eq!(texts(&d), ["über größe"]);
     assert_eq!(runs(&d, 0), [("über ", P), ("größe", B)]);
 }
@@ -111,12 +111,12 @@ fn merge_drops_scene_break_on_either_side() {
         Paragraph::new("after"),
     ]);
     // Backspace at the start of "after" removes the break above it.
-    assert_eq!(d.merge(1), Pos::new(1, 0));
+    d.merge(1);
     assert_eq!(texts(&d), ["before", "after"]);
     assert_eq!(d.paragraphs()[1].kind(), Kind::Normal);
 
     let mut d = Document::from_paragraphs(vec![Paragraph::new("before"), Paragraph::scene_break()]);
-    assert_eq!(d.merge(0), Pos::new(0, 6));
+    d.merge(0);
     assert_eq!(texts(&d), ["before"]);
     assert_eq!(d.paragraphs()[0].kind(), Kind::Normal);
 }
@@ -140,7 +140,7 @@ fn delete_within_paragraph_multibyte() {
     d.insert(Pos::new(0, 0), "日本", P);
     d.insert(Pos::new(0, 6), "語だ", B);
     // Delete "本語": across the run boundary.
-    assert_eq!(d.delete(Pos::new(0, 3), Pos::new(0, 9)), Pos::new(0, 3));
+    d.delete(Pos::new(0, 3), Pos::new(0, 9));
     assert_eq!(texts(&d), ["日だ"]);
     assert_eq!(runs(&d, 0), [("日", P), ("だ", B)]);
 }
@@ -163,7 +163,7 @@ fn delete_across_paragraphs() {
     d.insert(Pos::new(2, 0), "bold ", B);
     // From after "first " to after "bold ö".
     let end = Pos::new(2, "bold ö".len());
-    assert_eq!(d.delete(Pos::new(0, 6), end), Pos::new(0, 6));
+    d.delete(Pos::new(0, 6), end);
     assert_eq!(texts(&d), ["first  last"]);
     assert_eq!(runs(&d, 0), [("first  last", P)]);
 }

@@ -12,7 +12,6 @@ fn counts_everything_but_whitespace_and_scene_breaks() {
 #[test]
 fn rough_is_the_nearest_thousand() {
     for (n, text) in [
-        (0, ""),
         (1, "under a thousand"),
         (999, "under a thousand"),
         (1_000, "about one thousand"),

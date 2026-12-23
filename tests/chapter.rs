@@ -1,4 +1,4 @@
-use novelist::chapter::{from_markdown, parse_file_name, to_markdown};
+use novelist::chapter::{from_markdown, parse_path, to_markdown};
 use novelist::document::{Document, Paragraph, Style};
 
 const P: Style = Style { bold: false, italic: false };
@@ -51,11 +51,11 @@ fn non_ascii_text_and_titles_round_trip() {
     let doc = Document::from_paragraphs(vec![para(&[("Ça va, ", P), ("日本語", I), (" ✨", B)])]);
     round_trip(&doc);
     for title in ["Ünïcödé", "第一章 始まり", "Rain, again"] {
-        assert_eq!(parse_file_name(&format!("007 {title}.md")), Some((7, title)));
+        assert_eq!(parse_path(format!("007 {title}.md").as_ref()), Some((7, title)));
     }
-    assert_eq!(parse_file_name("1234 Late.md"), Some((1234, "Late")));
+    assert_eq!(parse_path("1234 Late.md".as_ref()), Some((1234, "Late")));
     for bad in ["Rain.md", "007 Rain.txt", "+7 Rain.md", " Rain.md", "x7 Rain.md"] {
-        assert_eq!(parse_file_name(bad), None, "{bad}");
+        assert_eq!(parse_path(bad.as_ref()), None, "{bad}");
     }
 }
 
