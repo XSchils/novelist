@@ -12,20 +12,16 @@ pub struct Paper {
     pub mark: u32,
 }
 
-const fn paper([page, ink, soft, faint, mark]: [u32; 5]) -> Paper {
-    Paper { page, ink, soft, faint, mark }
-}
-
 /// In the order of their keys; the first is the default.
 pub const PAPERS: [Paper; 4] = [
     // Cream
-    paper([0xF4ECD8, 0x2B2620, 0x6A6050, 0xBFB294, 0xC3D0DC]),
+    Paper { page: 0xF4ECD8, ink: 0x2B2620, soft: 0x6A6050, faint: 0xBFB294, mark: 0xC3D0DC },
     // Manuscript
-    paper([0xE6D9BE, 0x2A2219, 0x5E5341, 0xAFA083, 0xB4BFC4]),
+    Paper { page: 0xE6D9BE, ink: 0x2A2219, soft: 0x5E5341, faint: 0xAFA083, mark: 0xB4BFC4 },
     // Newsprint
-    paper([0xDEDBD3, 0x252523, 0x5A5850, 0xA9A69C, 0xB3BFCF]),
+    Paper { page: 0xDEDBD3, ink: 0x252523, soft: 0x5A5850, faint: 0xA9A69C, mark: 0xB3BFCF },
     // White
-    paper([0xFAF7F2, 0x212121, 0x6B665E, 0xC7BFB5, 0xC7D9F5]),
+    Paper { page: 0xFAF7F2, ink: 0x212121, soft: 0x6B665E, faint: 0xC7BFB5, mark: 0xC7D9F5 },
 ];
 
 /// Reads the saved index into [`PAPERS`]; the default for anything else.
