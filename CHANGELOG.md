@@ -13,6 +13,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - The page is cream instead of near-white, which is easier on the eyes; Ctrl+4 brings the old one back (#60).
+- Backspace on an empty filter in the chapter list moves the highlight to the first row.
+- The chapter's exact length stays shown when the mouse goes from it straight to another monitor, until the mouse is back on the page.
+
+### Fixed
+
+- When saving two files fails at once, both are retried instead of only one.
 
 ## [1.1.0] - 2026-12-23
 

@@ -44,8 +44,7 @@ impl Caret {
             Move::WordLeft => Caret::at(word_left(doc, p)),
             Move::WordRight => Caret::at(word_right(doc, p)),
             Move::LineStart => {
-                let (_, _, start) = self.line(doc, layouts);
-                Caret::at(Pos::new(p.para, to_byte(text, start)))
+                Caret::at(Pos::new(p.para, to_byte(text, self.line(doc, layouts).2)))
             }
             Move::LineEnd => {
                 let (lines, i, start) = self.line(doc, layouts);
@@ -150,7 +149,7 @@ pub fn around(doc: &Document, unit: Unit, p: Pos) -> (Pos, Pos) {
         Unit::Char => return (p, p),
         Unit::Para => return (Pos::new(p.para, 0), Pos::new(p.para, text.len())),
         Unit::Word => {
-            [after, before].into_iter().flatten().find(|&c| class(c) == 1).or(after.or(before))
+            [after, before].into_iter().flatten().find(|&c| class(c) == 2).or(after.or(before))
         }
     };
     let Some(c) = c else { return (p, p) };
@@ -191,21 +190,17 @@ impl Selection {
         }
     }
 
-    /// Typing: replaces the selection with `text` (where `\n` splits the
-    /// paragraph) in the style before it, leaving the caret after it.
-    /// Its layouts are left stale: `History::change` drops them.
-    pub fn replace(&mut self, text: &str, doc: &mut Document) {
-        self.replace_as(text, self.style(doc), doc);
-    }
-
     /// The style typing takes here: that of the text before the selection.
     pub fn style(&self, doc: &Document) -> Style {
         let s = self.range().0;
         doc.paragraphs()[s.para].style_at(s.offset)
     }
 
-    /// `replace` with the text in `style`.
-    pub fn replace_as(&mut self, text: &str, style: Style, doc: &mut Document) {
+    /// Typing: replaces the selection with `text` (where `\n` splits the
+    /// paragraph) in `style`, or else the style before it, leaving the caret after it.
+    /// Its layouts are left stale: `History::change` drops them.
+    pub fn replace(&mut self, text: &str, style: Option<Style>, doc: &mut Document) {
+        let style = style.unwrap_or(self.style(doc));
         let (s, e) = self.range();
         doc.delete(s, e);
         let end = doc.insert(s, text, style);
@@ -278,14 +273,7 @@ pub(crate) fn to_u16(text: &str, byte: usize) -> u32 {
 /// The byte offset of UTF-16 position `u`. A scene break's layout shows
 /// `* * *` but its text is empty, so every position there maps to 0.
 pub(crate) fn to_byte(text: &str, u: u32) -> usize {
-    let mut n = 0;
-    for (i, c) in text.char_indices() {
-        if n >= u {
-            return i;
-        }
-        n += c.len_utf16() as u32;
-    }
-    text.len()
+    char::decode_utf16(text.encode_utf16().take(u as usize)).flatten().map(char::len_utf8).sum()
 }
 
 // ponytail: steps by char, so a combining mark or emoji sequence takes several
@@ -306,23 +294,15 @@ fn right(doc: &Document, p: Pos) -> Pos {
     }
 }
 
-/// Whitespace, word characters (with apostrophes, so "don't" is one word) or punctuation.
+/// 1 for whitespace, 2 for word characters (with apostrophes, so "don't" is one word), 0 for punctuation.
 fn class(c: char) -> u8 {
-    if c.is_whitespace() {
-        0
-    } else if c.is_alphanumeric() || c == '\'' || c == '’' {
-        1
-    } else {
-        2
-    }
+    c.is_whitespace() as u8 + 2 * (c.is_alphanumeric() || matches!(c, '\'' | '’')) as u8
 }
 
 /// To the start of the next word, or the paragraph's end.
 fn word_right(doc: &Document, p: Pos) -> Pos {
     let text = doc.paragraphs()[p.para].text();
-    let Some(c) = text[p.offset..].chars().next() else {
-        return right(doc, p);
-    };
+    let Some(c) = text[p.offset..].chars().next() else { return right(doc, p) };
     let rest = text[p.offset..].trim_start_matches(|ch| class(ch) == class(c)).trim_start();
     Pos::new(p.para, text.len() - rest.len())
 }
@@ -333,8 +313,6 @@ fn word_left(doc: &Document, p: Pos) -> Pos {
     if p.offset == 0 {
         return left(doc, p);
     }
-    let Some(c) = head.chars().next_back() else {
-        return Pos::new(p.para, 0);
-    };
-    Pos::new(p.para, head.trim_end_matches(|ch| class(ch) == class(c)).len())
+    let last = head.chars().next_back().map(class);
+    Pos::new(p.para, head.trim_end_matches(|ch| Some(class(ch)) == last).len())
 }

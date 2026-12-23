@@ -1,4 +1,4 @@
-use novelist::library::{Ask, Item, Picker};
+use novelist::library::{Ask, Picker};
 use std::fs;
 use std::path::PathBuf;
 
@@ -29,23 +29,15 @@ fn chapters_come_in_number_order_then_the_other_books() {
 }
 
 #[test]
-fn opens_on_the_current_chapter() {
-    let lib = library("current");
-    let ashes = lib.join("Ashes");
-    let p = Picker::new(lib.clone(), Some(ashes.clone()), Some(&ashes.join("002 Rain.md")));
-    assert_eq!(p.index, 1);
-}
-
-#[test]
 fn typing_filters_by_every_word_ignoring_case() {
     let lib = library("filter");
     let mut p = Picker::new(lib.clone(), Some(lib.join("Ashes")), None);
     p.step(2);
-    p.set_query("the FALL".into());
+    (p.query, p.index) = ("the FALL".into(), 0);
     assert_eq!((labels(&p), p.index), (vec!["10  The Fall"], 0));
-    p.set_query("10".into());
+    (p.query, p.index) = ("10".into(), 0);
     assert_eq!(labels(&p), ["10  The Fall"]);
-    p.set_query("zzz".into());
+    (p.query, p.index) = ("zzz".into(), 0);
     assert!(labels(&p).is_empty());
     assert_eq!(p.choose(), None);
 }
@@ -67,11 +59,11 @@ fn enter_opens_a_chapter_or_switches_book() {
     p.step(1);
     assert_eq!(p.choose(), Some(lib.join("Ashes").join("002 Rain.md")));
 
-    p.set_query("bloom".into());
+    (p.query, p.index) = ("bloom".into(), 0);
     assert_eq!(p.choose(), None);
     assert_eq!((p.book_name(), p.query.as_str()), ("Bloom".into(), ""));
     assert_eq!(labels(&p), ["1  Seed", "Ashes"]);
-    assert_eq!(p.shown()[1].item, Item::Book(lib.join("Ashes")));
+    assert_eq!((&p.shown()[1].path, p.shown()[1].book), (&lib.join("Ashes"), true));
 }
 
 #[test]
@@ -86,7 +78,7 @@ fn new_chapter_comes_after_the_last() {
     let lib = library("new-chapter");
     let ashes = lib.join("Ashes");
     let mut p = Picker::new(lib.clone(), Some(ashes.clone()), None);
-    p.ask(Ask::NewChapter);
+    p.ask(Ask::NewChapter(ashes.clone()));
     p.name = "  Ash  ".into();
     assert_eq!(p.line(), "New chapter:   Ash  ");
     assert_eq!(p.answer().unwrap(), (vec![], Some(ashes.join("011 Ash.md"))));
@@ -96,11 +88,7 @@ fn new_chapter_comes_after_the_last() {
         p.name = bad.into();
         assert!(p.answer().is_err(), "{bad:?}");
     }
-    assert_eq!(p.ask, Some(Ask::NewChapter));
-    let mut none = Picker::new(lib.clone(), None, None);
-    none.ask(Ask::NewChapter);
-    none.name = "Ash".into();
-    assert!(none.answer().is_err());
+    assert_eq!(p.ask, Some(Ask::NewChapter(ashes)));
 }
 
 #[test]

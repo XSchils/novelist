@@ -35,3 +35,18 @@ fn a_save_that_keeps_failing_does_not_hang_close() {
     saver.save(dir("fail").join("missing").join("001 A.md"), "x\n".into());
     drop(saver);
 }
+
+#[test]
+fn every_failed_save_is_retried() {
+    let d = dir("retry").join("missing");
+    let (a, b) = (d.join("001 A.md"), d.join("002 B.md"));
+    let saver = Saver::default();
+    saver.save(a.clone(), "a\n".into());
+    saver.save(b.clone(), "b\n".into());
+    // Long enough for both to fail before their folder exists.
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    std::fs::create_dir(&d).unwrap();
+    drop(saver);
+    assert_eq!(std::fs::read_to_string(&a).unwrap(), "a\n");
+    assert_eq!(std::fs::read_to_string(&b).unwrap(), "b\n");
+}

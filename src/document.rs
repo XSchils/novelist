@@ -9,20 +9,8 @@ pub struct Style {
     pub italic: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Format {
-    Bold,
-    Italic,
-}
-
-impl Format {
-    pub fn of(self, s: &mut Style) -> &mut bool {
-        match self {
-            Format::Bold => &mut s.bold,
-            Format::Italic => &mut s.italic,
-        }
-    }
-}
+/// Picks the style flag to change.
+pub type Format = fn(&mut Style) -> &mut bool;
 
 /// `len` bytes of text in one style. A paragraph's runs cover its text exactly,
 /// with no empty runs and no two neighbours in the same style.
@@ -74,7 +62,10 @@ impl Paragraph {
 
     /// Each run's byte range in the text, with its style.
     pub fn spans(&self) -> impl Iterator<Item = (Range<usize>, Style)> + '_ {
-        spans(&self.runs)
+        self.runs.iter().scan(0, |end, r| {
+            *end += r.len;
+            Some((*end - r.len..*end, r.style))
+        })
     }
 
     /// Appends styled text; how a loader builds a paragraph.
@@ -87,26 +78,34 @@ impl Paragraph {
             return;
         }
         self.kind = Kind::Normal;
-        self.text.insert_str(at, s);
-        let tail = split_runs(&mut self.runs, at);
+        let tail = self.split_off(at);
+        self.text += s;
         self.runs.push(Run { len: s.len(), style });
-        self.runs.extend(tail);
-        normalize(&mut self.runs);
+        self.append(tail);
     }
 
     /// Cuts off the text from `at` into a new normal paragraph.
     fn split_off(&mut self, at: usize) -> Paragraph {
-        Paragraph {
-            text: self.text.split_off(at),
-            runs: split_runs(&mut self.runs, at),
-            kind: Kind::Normal,
+        let mut tail = Paragraph { text: self.text.split_off(at), ..Self::default() };
+        let cut = self.spans().enumerate().find(|(_, (r, _))| at < r.end);
+        if let Some((i, (r, style))) = cut {
+            tail.runs = self.runs.split_off(i);
+            if at > r.start {
+                self.runs.push(Run { len: at - r.start, style });
+                tail.runs[0].len -= at - r.start;
+            }
         }
+        tail
     }
 
     fn append(&mut self, other: Paragraph) {
         self.text.push_str(&other.text);
         self.runs.extend(other.runs);
-        normalize(&mut self.runs);
+        self.runs.dedup_by(|next, prev| {
+            let same = prev.style == next.style;
+            prev.len += same.then_some(next.len).unwrap_or(0);
+            same
+        });
     }
 
     fn remove(&mut self, range: Range<usize>) {
@@ -116,48 +115,16 @@ impl Paragraph {
     }
 
     fn all_have(&self, range: Range<usize>, f: Format) -> bool {
-        self.spans().all(|(r, mut s)| r.end <= range.start || r.start >= range.end || *f.of(&mut s))
+        self.spans().all(|(r, mut s)| r.end <= range.start || r.start >= range.end || *f(&mut s))
     }
 
     fn set_format(&mut self, range: Range<usize>, f: Format, on: bool) {
-        let tail = split_runs(&mut self.runs, range.end);
-        let mut mid = split_runs(&mut self.runs, range.start);
-        mid.iter_mut().for_each(|r| *f.of(&mut r.style) = on);
-        self.runs.extend(mid);
-        self.runs.extend(tail);
-        normalize(&mut self.runs);
+        let tail = self.split_off(range.end);
+        let mut mid = self.split_off(range.start);
+        mid.runs.iter_mut().for_each(|r| *f(&mut r.style) = on);
+        self.append(mid);
+        self.append(tail);
     }
-}
-
-/// Splits `runs` at byte `at`, leaving the head in `runs` and returning the tail.
-fn split_runs(runs: &mut Vec<Run>, at: usize) -> Vec<Run> {
-    let Some((i, (r, _))) = spans(runs).enumerate().find(|(_, (r, _))| at < r.end) else {
-        return Vec::new();
-    };
-    let mut tail = runs.split_off(i);
-    if at > r.start {
-        runs.push(Run { len: at - r.start, style: tail[0].style });
-        tail[0].len -= at - r.start;
-    }
-    tail
-}
-
-fn spans(runs: &[Run]) -> impl Iterator<Item = (Range<usize>, Style)> + '_ {
-    runs.iter().scan(0, |end, r| {
-        *end += r.len;
-        Some((*end - r.len..*end, r.style))
-    })
-}
-
-fn normalize(runs: &mut Vec<Run>) {
-    runs.retain(|r| r.len > 0);
-    runs.dedup_by(|next, prev| {
-        let same = prev.style == next.style;
-        if same {
-            prev.len += next.len;
-        }
-        same
-    });
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -178,12 +145,6 @@ pub struct Document {
     paras: Vec<Paragraph>,
 }
 
-impl Default for Document {
-    fn default() -> Self {
-        Self::from_paragraphs(Vec::new())
-    }
-}
-
 impl Document {
     pub fn from_paragraphs(mut paras: Vec<Paragraph>) -> Self {
         if paras.is_empty() {
@@ -202,19 +163,6 @@ impl Document {
         Pos::new(last, self.paras[last].text.len())
     }
 
-    /// Panics on a position outside the document or inside a UTF-8 character:
-    /// that is a caller bug, and silently clamping would corrupt text.
-    fn check(&self, pos: Pos) {
-        let ok = self.paras.get(pos.para).is_some_and(|p| p.text.is_char_boundary(pos.offset));
-        assert!(ok, "invalid position {pos:?}");
-    }
-
-    fn check_range(&self, start: Pos, end: Pos) {
-        self.check(start);
-        self.check(end);
-        assert!(start <= end, "range reversed: {start:?}..{end:?}");
-    }
-
     /// Replaces paragraphs `range` with `paras` and returns the old ones.
     /// Keeps at least one paragraph, so `paras` can't be empty.
     pub fn splice(&mut self, range: Range<usize>, paras: Vec<Paragraph>) -> Vec<Paragraph> {
@@ -224,11 +172,12 @@ impl Document {
 
     /// Inserts `text`, splitting paragraphs at each `\n`. Returns the position after it.
     pub fn insert(&mut self, at: Pos, text: &str, style: Style) -> Pos {
-        self.check(at);
         let mut pos = at;
         for (i, line) in text.split('\n').enumerate() {
             if i > 0 {
-                pos = self.split(pos);
+                let tail = self.paras[pos.para].split_off(pos.offset);
+                pos = Pos::new(pos.para + 1, 0);
+                self.paras.insert(pos.para, tail);
             }
             self.paras[pos.para].insert(pos.offset, line, style);
             pos.offset += line.len();
@@ -236,51 +185,30 @@ impl Document {
         pos
     }
 
-    /// Splits a paragraph at `at` (Enter). Returns the start of the new paragraph.
-    pub fn split(&mut self, at: Pos) -> Pos {
-        self.check(at);
-        let tail = self.paras[at.para].split_off(at.offset);
-        self.paras.insert(at.para + 1, tail);
-        Pos::new(at.para + 1, 0)
-    }
-
-    /// Joins paragraph `para + 1` onto `para`. A scene break on either side is
-    /// dropped instead, since it holds no text. Returns the join point.
-    pub fn merge(&mut self, para: usize) -> Pos {
-        let next = self.paras.remove(para + 1);
-        let cur = &mut self.paras[para];
-        let offset = cur.text.len();
-        match (cur.kind, next.kind) {
-            (Kind::SceneBreak, _) => *cur = next,
-            (_, Kind::SceneBreak) => {}
-            _ => cur.append(next),
-        }
-        Pos::new(para, offset)
-    }
-
     /// Puts a scene break at `at` (Ctrl+Shift+D), splitting its paragraph, and
     /// returns the start of the paragraph after it. Text before `at` stays
     /// as a paragraph of its own only when there is some.
     pub fn insert_scene_break(&mut self, at: Pos) -> Pos {
-        self.check(at);
         let tail = self.paras[at.para].split_off(at.offset);
         let i = at.para + usize::from(at.offset > 0);
         self.paras.splice(i..at.para + 1, [Paragraph::scene_break(), tail]);
         Pos::new(i + 1, 0)
     }
 
-    /// Deletes `start..end`, merging the end paragraph into the start one. Returns `start`.
-    pub fn delete(&mut self, start: Pos, end: Pos) -> Pos {
-        self.check_range(start, end);
+    /// Deletes `start..end`, merging the end paragraph into the start one.
+    /// A scene break at either end is dropped, since it holds no text.
+    pub fn delete(&mut self, start: Pos, end: Pos) {
         if start.para == end.para {
-            self.paras[start.para].remove(start.offset..end.offset);
-            return start;
+            return self.paras[start.para].remove(start.offset..end.offset);
         }
         self.paras[end.para].remove(0..end.offset);
         self.paras[start.para].split_off(start.offset);
-        self.paras.drain(start.para + 1..end.para);
-        self.merge(start.para);
-        start
+        let last = self.paras.drain(start.para + 1..=end.para).next_back().unwrap();
+        let cur = &mut self.paras[start.para];
+        match cur.kind {
+            Kind::SceneBreak => *cur = last,
+            Kind::Normal => cur.append(last),
+        }
     }
 
     /// Each paragraph of `start..end` with the byte range of it inside.
@@ -295,7 +223,6 @@ impl Document {
     /// The plain text of `start..end` with `\n` between paragraphs; a scene
     /// break inside it copies as `* * *`.
     pub fn text(&self, start: Pos, end: Pos) -> String {
-        self.check_range(start, end);
         self.spans(start, end)
             .map(|(i, r)| match self.paras[i].kind {
                 // At the range's end only its start is in, which holds nothing.
@@ -308,7 +235,6 @@ impl Document {
 
     /// Turns `f` off if all of `start..end` has it, otherwise on for all of it.
     pub fn toggle_format(&mut self, start: Pos, end: Pos, f: Format) {
-        self.check_range(start, end);
         let ranges: Vec<_> = self.spans(start, end).collect();
         let on = !ranges.iter().all(|(i, r)| self.paras[*i].all_have(r.clone(), f));
         for (i, r) in ranges {
@@ -345,19 +271,13 @@ impl Document {
 /// them go, and so do control characters and (when there are several lines)
 /// the spaces around each. A single line keeps them, as it may go mid-sentence.
 pub fn clean_paste(s: &str) -> String {
-    let s: String = s
-        .chars()
-        .filter_map(|c| match c {
-            // Word's line break (\v), form feed and the Unicode separators.
-            '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{2028}' | '\u{2029}' => Some('\n'),
-            '\t' => Some(' '),
-            c if c.is_control() => None,
-            c => Some(c),
-        })
-        .collect();
-    let lines: Vec<&str> = s.split('\n').filter(|l| !l.trim().is_empty()).collect();
-    match lines[..] {
-        [one] => one.to_string(),
+    // With Word's line break (\v), form feed and the Unicode separators.
+    let breaks = ['\n', '\r', '\u{b}', '\u{c}', '\u{2028}', '\u{2029}'];
+    let s = s.replace('\t', " ");
+    let plain = s.split(breaks).map(|l| l.replace(char::is_control, ""));
+    let lines: Vec<_> = plain.filter(|l| !l.trim().is_empty()).collect();
+    match &lines[..] {
+        [one] => one.clone(),
         _ => lines.iter().map(|l| l.trim()).collect::<Vec<_>>().join("\n"),
     }
 }

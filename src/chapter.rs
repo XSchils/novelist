@@ -6,15 +6,15 @@ use crate::document::{Document, Kind, Paragraph, Style};
 use std::path::Path;
 
 /// `007 Rain.md` → `(7, "Rain")`; `None` for anything else.
-pub fn parse_file_name(name: &str) -> Option<(usize, &str)> {
-    let (order, title) = name.strip_suffix(".md")?.split_once(' ')?;
+pub fn parse_path(p: &Path) -> Option<(usize, &str)> {
+    let (order, title) = p.file_name()?.to_str()?.strip_suffix(".md")?.split_once(' ')?;
     let order = order.bytes().all(|b| b.is_ascii_digit()).then(|| order.parse().ok()).flatten()?;
     Some((order, title))
 }
 
-/// [`parse_file_name`] of a path's file name.
-pub fn parse_path(p: &Path) -> Option<(usize, &str)> {
-    parse_file_name(p.file_name()?.to_str()?)
+/// The title in a chapter's file name.
+pub fn title(p: &Path) -> &str {
+    parse_path(p).map_or("Untitled", |c| c.1)
 }
 
 pub fn to_markdown(doc: &Document) -> String {
@@ -39,12 +39,7 @@ fn paragraph(p: &Paragraph) -> String {
     let (mut out, mut style) = (String::new(), Style::default());
     for (r, s) in p.spans() {
         out += markers(style, s);
-        p.text()[r].chars().for_each(|c| {
-            if matches!(c, '*' | '\\') {
-                out.push('\\');
-            }
-            out.push(c);
-        });
+        out += &p.text()[r].replace('\\', r"\\").replace('*', r"\*");
         style = s;
     }
     out + markers(style, Style::default())
@@ -54,14 +49,9 @@ fn paragraph(p: &Paragraph) -> String {
 /// three or more `*` (spaces allowed) is a scene break, and an unescaped run
 /// of `*` toggles italic (1), bold (2) or both (3+).
 pub fn from_markdown(s: &str) -> Document {
-    let mut blocks = vec![Vec::new()];
-    for line in s.trim_start_matches('\u{feff}').lines() {
-        match line.trim().is_empty() {
-            true => blocks.push(Vec::new()),
-            false => blocks.last_mut().unwrap().push(line),
-        }
-    }
-    let paras = blocks.iter().filter(|b| !b.is_empty()).map(|b| {
+    let lines: Vec<_> = s.trim_start_matches('\u{feff}').lines().collect();
+    let blocks = lines.split(|l| l.trim().is_empty()).filter(|b| !b.is_empty());
+    let paras = blocks.map(|b| {
         let text = b.join(" ");
         let stars = text.chars().filter(|c| !c.is_whitespace());
         match stars.clone().all(|c| c == '*') && stars.count() >= 3 {

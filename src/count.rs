@@ -15,11 +15,10 @@ pub fn characters(doc: &Document) -> usize {
 }
 
 /// `n` to the nearest thousand (in words below twenty), so it rarely changes
-/// while typing; empty for an empty chapter.
+/// while typing.
 pub fn rough(n: usize) -> String {
     let k = (n + 500) / 1000;
     let words = match k {
-        _ if n == 0 => return String::new(),
         _ if n < 1000 => return "under a thousand".into(),
         0..20 => ONES[k].into(),
         _ => k.to_string(),

@@ -13,18 +13,17 @@ pub struct Scroll {
 }
 
 impl Scroll {
-    /// Moves `delta` DIPs (positive is down) and returns how far it really
-    /// moved. It stops at the top, and when the document's end reaches the
-    /// middle of a `view`-tall view. `height(i)` is paragraph `i`'s height.
+    /// Moves `delta` DIPs (positive is down). It stops at the top, and when
+    /// the document's end reaches the middle of a `view`-tall view.
+    /// `height(i)` is paragraph `i`'s height.
     pub fn scroll_by(
         &mut self,
         delta: f32,
         view: f32,
         count: usize,
         mut height: impl FnMut(usize) -> f32,
-    ) -> f32 {
+    ) {
         let mut block = |i| height(i) + GAP;
-        let mut moved = delta;
         self.offset += delta;
         while self.para + 1 < count && self.offset >= block(self.para) {
             self.offset -= block(self.para);
@@ -36,17 +35,11 @@ impl Scroll {
             below += block(i);
             i += 1;
         }
-        let short = (view / 2.0 - below).max(0.0);
-        self.offset -= short;
-        moved -= short;
+        self.offset -= (view / 2.0 - below).max(0.0);
         while self.offset < 0.0 && self.para > 0 {
             self.para -= 1;
             self.offset += block(self.para);
         }
-        if self.offset < 0.0 {
-            moved -= self.offset;
-            self.offset = 0.0;
-        }
-        moved
+        self.offset = self.offset.max(0.0);
     }
 }

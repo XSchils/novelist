@@ -12,8 +12,7 @@ const RETRY: Duration = Duration::from_secs(1);
 
 /// Writes `text` to `path.tmp`, flushes it to disk, then renames it over `path`.
 pub fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
+    let tmp = path.with_added_extension("tmp");
     let mut f = std::fs::File::create(&tmp)?;
     f.write_all(text.as_bytes())?;
     f.sync_all()?;
@@ -25,53 +24,42 @@ type Job = (PathBuf, String);
 
 /// A background thread that writes saves in order. Dropping it waits for
 /// the queued ones, so closing the app never loses the last save.
-pub struct Saver {
-    tx: Option<Sender<Job>>,
-    thread: Option<JoinHandle<()>>,
-}
+pub struct Saver(Option<(Sender<Job>, JoinHandle<()>)>);
 
 impl Default for Saver {
     fn default() -> Self {
         let (tx, rx) = channel();
-        Self { tx: Some(tx), thread: Some(std::thread::spawn(move || run(rx))) }
+        Self(Some((tx, std::thread::spawn(move || run(rx)))))
     }
 }
 
 impl Saver {
     pub fn save(&self, path: PathBuf, text: String) {
-        self.tx.as_ref().map(|tx| tx.send((path, text)));
+        self.0.as_ref().map(|(tx, _)| tx.send((path, text)));
     }
 }
 
 impl Drop for Saver {
     fn drop(&mut self) {
-        self.tx = None;
-        self.thread.take().map(JoinHandle::join);
+        self.0.take().map(|(tx, thread)| (drop(tx), thread.join()));
     }
 }
 
-/// Writes each job; a failed one is retried every second until a newer job
-/// arrives, or once more when the app closes.
+/// Writes each job; failed ones are retried every second, and once more when
+/// the app closes. A newer job for the same file replaces a failed one.
 fn run(rx: Receiver<Job>) {
-    let mut failed: Option<Job> = None;
+    let mut jobs: Vec<Job> = Vec::new();
     loop {
-        let job = match failed.take() {
-            None => match rx.recv() {
-                Ok(job) => job,
-                Err(_) => return,
-            },
-            Some(old) => match rx.recv_timeout(RETRY) {
-                Ok(job) if job.0 == old.0 => job,
-                // Another chapter's save: retry this one after it.
-                // ponytail: only one failed save is retried; a queue if two chapters fail at once.
-                Ok(job) => {
-                    let _ = write_atomic(&job.0, &job.1);
-                    old
-                }
-                Err(RecvTimeoutError::Timeout) => old,
-                Err(RecvTimeoutError::Disconnected) => return drop(write_atomic(&old.0, &old.1)),
-            },
-        };
-        failed = write_atomic(&job.0, &job.1).is_err().then_some(job);
+        let wait = jobs.is_empty().then_some(Duration::MAX).unwrap_or(RETRY);
+        let next = rx.recv_timeout(wait);
+        let closed = next == Err(RecvTimeoutError::Disconnected);
+        if let Ok(job) = next {
+            jobs.retain(|j| j.0 != job.0);
+            jobs.push(job);
+        }
+        jobs.retain(|(path, text)| write_atomic(path, text).is_err());
+        if closed {
+            return;
+        }
     }
 }

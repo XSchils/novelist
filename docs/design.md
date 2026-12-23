@@ -128,12 +128,14 @@ needs a reason tied to goal 1.
   pixels, and lines use uniform spacing so a fallback font (CJK, say) can't
   make one line taller. Measured on a 10k-word chapter at 1920x991, 120 dpi
   (#7): a scroll frame takes 4.5 ms median and under 10 ms at p95.
-- **Page:** a borderless popup window covering the whole monitor,
+- **Page:** a borderless popup window covering the whole main screen,
   taskbar included, so there is no title bar or chrome to look at (Alt+F4
-  closes it). The column is at most 680 DIPs, about 70 characters of
-  Georgia at 20 DIPs with 1.5 line height, centred, with three lines of
-  margin above and below. The chapter title sits above the first
-  paragraph, centred and 1.6 times larger, and scrolls with the text.
+  closes it). It is sized by hand, not maximised: a maximised one keeps its
+  old size when the resolution drops. The column is at most 680 DIPs,
+  about 70 characters of Georgia at 20 DIPs with 1.5 line height, centred,
+  with three lines of margin above and below. The chapter title sits above
+  the first paragraph, centred and 1.6 times larger, and scrolls with the
+  text.
 - **Caret:** a position plus an "upstream" flag, so at a wrap point it can
   sit at the end of the line above (after End) instead of the start of the
   next. Home/End, Up/Down and PgUp/PgDn work on visual lines by hit-testing
@@ -147,8 +149,9 @@ needs a reason tied to goal 1.
   A drag in the top or bottom margin autoscrolls. Typing replaces the
   selection and takes the style of the text before it. An edit drops only
   the layouts of the paragraphs it touched.
-- **Undo** keeps, per step, only the paragraphs the edit touched (before
-  and after) plus the selection on both sides, not a copy of the chapter,
+- **Undo** keeps, per step, only the paragraphs the edit touched, as they
+  were on the side the document isn't showing, plus the selection on both
+  sides, not a copy of the chapter,
   so history stays small. Typing, and Backspace/Delete from a caret, each
   group into one step until a pause of 1 s, a caret move or Enter. Undo
   restores the selection from before the step; for a grouped deletion
@@ -214,9 +217,11 @@ needs a reason tied to goal 1.
 
 ## Icon and install
 
-- `build.rs` turns `assets/novelist.ico` into a compiled resource (.res)
-  and passes it to link.exe, which takes .res files directly. That needs
-  no rc.exe (Windows SDK) and no build dependency such as `embed-resource`.
+- `assets/novelist.res` is `assets/novelist.ico` as a compiled resource.
+  `build.rs` passes it to link.exe, which takes .res files directly. That
+  needs no rc.exe (Windows SDK) and no build dependency such as
+  `embed-resource`. A new icon needs a new .res, made once with rc.exe from
+  the line `1 ICON "novelist.ico"`.
 - `install.ps1` copies the exe to `%LOCALAPPDATA%\Programs\Novelist` and
   adds a shortcut in the user's Start menu, so there's no admin and no
   installer. Copying keeps the shortcut working after `cargo clean` and lets
