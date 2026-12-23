@@ -44,17 +44,13 @@ pub fn entries(library: &Path, book: Option<&Path>) -> Vec<Entry> {
         .collect()
 }
 
-fn refuse(msg: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidInput, msg)
-}
-
 /// `name` trimmed, if Windows takes it as a file or folder name.
 fn valid(name: &str) -> io::Result<&str> {
     let n = name.trim();
     let bad = |c: char| c.is_control() || r#"<>:"/\|?*"#.contains(c);
-    (!n.is_empty() && !n.ends_with('.') && !n.contains(bad))
-        .then_some(n)
-        .ok_or_else(|| refuse(r#"A name can't be empty, end in a dot or hold < > : " / \ | ? *"#))
+    (!n.is_empty() && !n.ends_with('.') && !n.contains(bad)).then_some(n).ok_or_else(|| {
+        io::Error::other(r#"A name can't be empty, end in a dot or hold < > : " / \ | ? *"#)
+    })
 }
 
 /// `NNN Title.md`, after checking the title.
@@ -66,7 +62,7 @@ fn file_name(n: usize, title: &str) -> io::Result<String> {
 /// is fine).
 fn rename(from: &Path, to: &Path) -> io::Result<()> {
     match to.exists() && !from.as_os_str().eq_ignore_ascii_case(to) {
-        true => Err(refuse("A chapter has that name already")),
+        true => Err(io::Error::other("A chapter has that name already")),
         false => std::fs::rename(from, to),
     }
 }
@@ -81,7 +77,7 @@ pub fn new_chapter(book: &Path, title: &str) -> io::Result<PathBuf> {
 
 /// Gives chapter `path` the title `title`, keeping its number.
 pub fn rename_chapter(path: &Path, title: &str) -> io::Result<PathBuf> {
-    let n = parse_path(path).ok_or_else(|| refuse("Not a chapter"))?.0;
+    let n = parse_path(path).ok_or_else(|| io::Error::other("Not a chapter"))?.0;
     let to = path.with_file_name(file_name(n, title)?);
     rename(path, &to).map(|()| to)
 }
@@ -97,7 +93,7 @@ pub fn new_book(library: &Path, name: &str) -> io::Result<PathBuf> {
 /// Swaps the numbers of chapters `a` and `b`, returning their new paths.
 /// It goes through a temporary name, so two chapters with one title swap too.
 pub fn swap(a: &Path, b: &Path) -> io::Result<(PathBuf, PathBuf)> {
-    let not = || refuse("Not a chapter");
+    let not = || io::Error::other("Not a chapter");
     let ((na, ta), (nb, tb)) = (parse_path(a).ok_or_else(not)?, parse_path(b).ok_or_else(not)?);
     let (a2, b2) = (a.with_file_name(file_name(nb, ta)?), b.with_file_name(file_name(na, tb)?));
     let tmp = a.with_extension("md.move");
@@ -203,7 +199,8 @@ impl Picker {
     pub fn answer(&mut self) -> io::Result<(Moves, Option<PathBuf>)> {
         match self.ask.clone() {
             Some(Ask::NewChapter) => {
-                let book = self.book.as_deref().ok_or_else(|| refuse("Make a book first"))?;
+                let book =
+                    self.book.as_deref().ok_or_else(|| io::Error::other("Make a book first"))?;
                 Ok((Vec::new(), Some(new_chapter(book, &self.name)?)))
             }
             Some(Ask::NewBook) => {
