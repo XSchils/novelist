@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-23
+
 ### Added
 
 - F1 shows a guide to every shortcut in place of the page or the chapter list; F1 or Esc goes back (#56).
@@ -48,5 +50,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Replaced the Python/PySide6 app with a Rust app that opens an empty window (#1).
 
-[Unreleased]: https://github.com/XSchils/novelist/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/XSchils/novelist/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/XSchils/novelist/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/XSchils/novelist/releases/tag/v1.0.0
