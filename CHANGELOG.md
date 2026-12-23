@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The page is cream instead of near-white, which is easier on the eyes; Ctrl+4 brings the old one back (#60).
 
+### Fixed
+
+- When saving two files fails at once, both are retried instead of only one.
+
 ## [1.1.0] - 2026-12-23
 
 ### Added

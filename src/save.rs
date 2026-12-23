@@ -49,28 +49,23 @@ impl Drop for Saver {
     }
 }
 
-/// Writes each job; a failed one is retried every second until a newer job
-/// arrives, or once more when the app closes.
+/// Writes each job; failed ones are retried every second, and once more when
+/// the app closes. A newer job for the same file replaces a failed one.
 fn run(rx: Receiver<Job>) {
-    let mut failed: Option<Job> = None;
+    let mut jobs: Vec<Job> = Vec::new();
     loop {
-        let job = match failed.take() {
-            None => match rx.recv() {
-                Ok(job) => job,
-                Err(_) => return,
-            },
-            Some(old) => match rx.recv_timeout(RETRY) {
-                Ok(job) if job.0 == old.0 => job,
-                // Another chapter's save: retry this one after it.
-                // ponytail: only one failed save is retried; a queue if two chapters fail at once.
-                Ok(job) => {
-                    let _ = write_atomic(&job.0, &job.1);
-                    old
-                }
-                Err(RecvTimeoutError::Timeout) => old,
-                Err(RecvTimeoutError::Disconnected) => return drop(write_atomic(&old.0, &old.1)),
-            },
+        let next = match jobs.is_empty() {
+            true => rx.recv().map_err(RecvTimeoutError::from),
+            false => rx.recv_timeout(RETRY),
         };
-        failed = write_atomic(&job.0, &job.1).is_err().then_some(job);
+        let closed = next == Err(RecvTimeoutError::Disconnected);
+        if let Ok(job) = next {
+            jobs.retain(|j| j.0 != job.0);
+            jobs.push(job);
+        }
+        jobs.retain(|(path, text)| write_atomic(path, text).is_err());
+        if closed {
+            return;
+        }
     }
 }
