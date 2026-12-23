@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use novelist::caret::{Caret, Move, Selection, Unit, around, highlight};
 use novelist::chapter;
+use novelist::count;
 use novelist::document::{Document, Format, Pos, Style, cf_html, clean_paste};
 use novelist::history::{Group, History};
 use novelist::ime::Composition;
@@ -45,12 +46,18 @@ const PAPER: D2D1_COLOR_F = rgb(0.98, 0.97, 0.95);
 const INK: D2D1_COLOR_F = rgb(0.13, 0.13, 0.13);
 /// Selected text's background.
 const MARK: D2D1_COLOR_F = rgb(0.78, 0.85, 0.96);
+/// The chapter's length, until the mouse is over it.
+const FAINT: D2D1_COLOR_F = rgb(0.78, 0.75, 0.71);
+/// The length's top-left corner, in DIPs.
+const NOTE: (f32, f32) = (30.0, 18.0);
 const SCROLL_TIMER: usize = 1;
 const DRAG_TIMER: usize = 2;
 /// Fires once typing has paused for a second.
 const SAVE_TIMER: usize = 3;
 /// Not imported from Win32_System_Ole, which would be the only use of that feature.
 const CF_UNICODETEXT: u32 = 13;
+/// Likewise for Win32_UI_Controls.
+const WM_MOUSELEAVE: u32 = 0x02A3;
 
 struct App {
     hwnd: HWND,
@@ -85,6 +92,10 @@ struct App {
     saver: Saver,
     /// The chapter list, while it is open (Ctrl+O).
     list: Option<Picker>,
+    /// The right edge of the corner that shows the chapter's length, in DIPs; 0 while hidden.
+    corner: f32,
+    /// The mouse is over that corner.
+    hover: bool,
 }
 
 impl App {
@@ -724,7 +735,28 @@ impl App {
         }
     }
 
+    /// Inks the chapter's length while the mouse is over it.
+    fn set_hover(&mut self, over: bool) {
+        if over != self.hover {
+            self.hover = over;
+            self.invalidate();
+        }
+    }
+
     fn mouse_move(&mut self, lparam: LPARAM) {
+        let (x, y) = self.point(lparam);
+        let over = self.drag.is_none() && x < self.corner && y < NOTE.1 + LINE;
+        if over && !self.hover {
+            // Asks for WM_MOUSELEAVE, for when it goes straight to another monitor.
+            let mut t = TRACKMOUSEEVENT {
+                cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                dwFlags: TME_LEAVE,
+                hwndTrack: self.hwnd,
+                dwHoverTime: 0,
+            };
+            let _ = unsafe { TrackMouseEvent(&mut t) };
+        }
+        self.set_hover(over);
         if self.drag.is_some() {
             self.mouse = self.point(lparam);
             self.drag_to();
@@ -868,6 +900,19 @@ impl App {
                 }
                 y += height + GAP;
                 i += 1;
+            }
+            // The chapter's length, when there is room for it beside the text.
+            let n = count::characters(&self.doc);
+            let (rough, w) = self.layouts.note(&count::rough(n))?;
+            let right = NOTE.0 + w;
+            let shown = self.list.is_none() && n > 0 && right + LINE <= x;
+            self.corner = if shown { right } else { 0.0 };
+            if shown {
+                let l = if self.hover { self.layouts.note(&count::exact(n))?.0 } else { rough };
+                brush.SetColor(if self.hover { &INK } else { &FAINT });
+                let origin = Vector2 { x: snap(NOTE.0), y: snap(NOTE.1) };
+                rt.DrawTextLayout(origin, &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                brush.SetColor(&INK);
             }
             match rt.EndDraw(None, None) {
                 Err(e) if e.code() == D2DERR_RECREATE_TARGET => self.rt = None,
@@ -1102,6 +1147,8 @@ fn main() -> Result<()> {
                 saved,
                 saver: Saver::default(),
                 list: None,
+                corner: 0.0,
+                hover: false,
             })
         });
         // Sends WM_SIZE, which lays out the page.
@@ -1142,6 +1189,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             with_app(|a| _ = a.list.is_none().then(|| a.press(lparam)))
         }
         WM_MOUSEMOVE => with_app(|a| a.mouse_move(lparam)),
+        WM_MOUSELEAVE => with_app(|a| a.set_hover(false)),
         WM_LBUTTONUP | WM_CAPTURECHANGED => with_app(App::release),
         WM_KILLFOCUS => {
             finish(hwnd);
