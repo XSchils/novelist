@@ -140,9 +140,7 @@ fn spans(runs: &[Run]) -> impl Iterator<Item = (Range<usize>, Style)> + '_ {
 fn normalize(runs: &mut Vec<Run>) {
     runs.dedup_by(|next, prev| {
         let same = prev.style == next.style;
-        if same {
-            prev.len += next.len;
-        }
+        prev.len += same.then_some(next.len).unwrap_or(0);
         same
     });
 }
