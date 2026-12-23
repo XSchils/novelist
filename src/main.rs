@@ -130,11 +130,10 @@ impl App {
 
     /// Moves `delta` DIPs and returns how far it really moved.
     fn scroll_by(&mut self, delta: f32) -> f32 {
-        let (view, head) = (self.view().1, self.head(0));
-        let (doc, layouts) = (&self.doc, &mut self.layouts);
-        let n = doc.paragraphs().len();
-        self.scroll
-            .scroll_by(delta, view, n, |i| layouts.get(doc, i).1 + if i == 0 { head } else { 0.0 })
+        let (mut s, view, n) = (self.scroll, self.view().1, self.doc.paragraphs().len());
+        let moved = s.scroll_by(delta, view, n, |i| self.tall(i));
+        self.scroll = s;
+        moved
     }
 
     fn resize(&mut self) {
