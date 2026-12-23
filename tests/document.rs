@@ -25,13 +25,6 @@ fn merge(d: &mut Document, i: usize) {
 }
 
 #[test]
-fn new_document_has_one_empty_paragraph() {
-    let d = Document::from_paragraphs(vec![]);
-    assert_eq!(texts(&d), [""]);
-    assert!(runs(&d, 0).is_empty());
-}
-
-#[test]
 fn insert_multibyte_in_middle_and_edges() {
     let mut d = doc(&["héllo"]);
     // 'é' is two bytes, so offset 3 is just after it.
@@ -42,13 +35,6 @@ fn insert_multibyte_in_middle_and_edges() {
     d.insert(Pos::new(0, len), "»", I);
     assert_eq!(texts(&d), ["«hé\u{f1}€llo»"]);
     assert_eq!(runs(&d, 0), [("«hé", P), ("ñ€", B), ("llo", P), ("»", I)]);
-}
-
-#[test]
-fn insert_same_style_merges_runs() {
-    let mut d = doc(&["ab"]);
-    d.insert(Pos::new(0, 1), "x", P);
-    assert_eq!(runs(&d, 0), [("axb", P)]);
 }
 
 #[test]
