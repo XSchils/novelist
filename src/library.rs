@@ -234,9 +234,7 @@ impl Picker {
         let Some(a) = self.chapter() else { return Ok(Vec::new()) };
         let i = self.entries.iter().position(|e| e.path == a);
         let next = i.and_then(|i| self.entries.get(i.checked_add_signed(by)?));
-        let Some(b) = next.filter(|e| !e.book).map(|e| e.path.clone()) else {
-            return Ok(Vec::new());
-        };
+        let Some(b) = next.filter(|e| !e.book).map(|e| e.path.clone()) else { return Ok(vec![]) };
         let (a2, b2) = swap(&a, &b)?;
         *self = Self::new(std::mem::take(&mut self.library), self.book.take(), Some(&a2));
         Ok(vec![(a, Some(a2)), (b, Some(b2))])

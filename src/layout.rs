@@ -63,11 +63,6 @@ impl Layouts {
         }
     }
 
-    /// Another chapter opened: drops every layout.
-    pub fn clear(&mut self) {
-        self.cache.clear();
-    }
-
     /// One unwrapped line at the column width, `size` tall and italic for
     /// `italic`. Returns it and the width of its text.
     pub fn line(&self, text: &str, size: f32, italic: bool) -> Result<(IDWriteTextLayout, f32)> {

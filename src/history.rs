@@ -43,13 +43,9 @@ impl Step {
 
     /// Folds `next` into this step if it only touched paragraphs this one produced.
     fn absorb(&mut self, next: Step) -> Option<Step> {
-        let (Some(i), mine) = (next.at.checked_sub(self.at), self.after.len()) else {
-            return Some(next);
-        };
-        if i + next.before.len() > mine {
-            return Some(next);
-        }
-        self.after.splice(i..i + next.before.len(), next.after);
+        let range = next.at.checked_sub(self.at).map(|i| i..i + next.before.len());
+        let Some(r) = range.filter(|r| r.end <= self.after.len()) else { return Some(next) };
+        self.after.splice(r, next.after);
         self.sel_after = next.sel_after;
         None
     }

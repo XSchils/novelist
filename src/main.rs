@@ -211,7 +211,6 @@ impl App {
             "\r" if asking => return self.act(Picker::answer),
             "\r" => {
                 if let Some(path) = list.choose() {
-                    self.list = None;
                     self.open(path);
                 }
                 return self.invalidate();
@@ -232,7 +231,10 @@ impl App {
     /// Does an action on the list's files, then opens the chapter it made or
     /// shows why it failed.
     fn act(&mut self, f: impl FnOnce(&mut Picker) -> io::Result<(Moves, Option<PathBuf>)>) {
-        self.flush();
+        // Waits for every queued save, so none lands on a file about to be
+        // renamed or deleted.
+        self.save();
+        self.saver = Saver::default();
         let Some(list) = &mut self.list else { return };
         let done = f(list);
         if let Ok((moves, _)) = &done {
@@ -245,21 +247,11 @@ impl App {
             self.save();
         }
         match done {
-            Ok((_, Some(path))) => {
-                self.list = None;
-                self.open(path);
-            }
+            Ok((_, Some(path))) => self.open(path),
             Ok(_) => {}
             Err(e) => self.list.as_mut().unwrap().error = Some(e.to_string()),
         }
         self.invalidate();
-    }
-
-    /// Saves now and waits for every queued save, so none lands on a file
-    /// about to be renamed or deleted.
-    fn flush(&mut self) {
-        self.save();
-        self.saver = Saver::default();
     }
 
     /// Keeps the open chapter on its file through renames, or empties the
@@ -275,8 +267,9 @@ impl App {
         }
     }
 
-    /// Saves this chapter and opens the one at `path` at its start.
+    /// Closes the list, saves this chapter and opens the one at `path` at its start.
     fn open(&mut self, path: PathBuf) {
+        self.list = None;
         if self.path.as_ref() == Some(&path) {
             return;
         }
@@ -290,7 +283,7 @@ impl App {
         let (title, doc, path) = read(path);
         self.saved = chapter::to_markdown(&doc);
         (self.title, self.doc, self.path) = (title, doc, path);
-        self.layouts.clear();
+        self.layouts.replace(0..usize::MAX, 0);
         self.retitle();
         (self.scroll, self.sel, self.history) = Default::default();
         (self.typing, self.pending) = (None, 0.0);
@@ -446,24 +439,19 @@ impl App {
         }
         unsafe {
             let himc = ImmGetContext(self.hwnd);
-            // ponytail: the list takes only the result, so what is being composed
-            // doesn't show; show it inline if filtering by IME text gets used.
-            if self.list.is_some() {
-                if flags & GCS_RESULTSTR.0 != 0 {
-                    self.list_char(&ime_text(himc, GCS_RESULTSTR));
-                }
-                let _ = ImmReleaseContext(self.hwnd, himc);
-                return;
-            }
             if flags & GCS_RESULTSTR.0 != 0 {
                 let text: String =
                     ime_text(himc, GCS_RESULTSTR).chars().filter(|c| !c.is_control()).collect();
                 self.end_composition();
-                if !text.is_empty() {
+                if self.list.is_some() {
+                    self.list_char(&text);
+                } else if !text.is_empty() {
                     self.edit(&text, Some(Group::Typing));
                 }
             }
-            if flags & GCS_COMPSTR.0 != 0 {
+            // ponytail: the list takes only the result, so what is being composed
+            // doesn't show; show it inline if filtering by IME text gets used.
+            if flags & GCS_COMPSTR.0 != 0 && self.list.is_none() {
                 let text = ime_text(himc, GCS_COMPSTR);
                 if text.is_empty() {
                     self.end_composition();

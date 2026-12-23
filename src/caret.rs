@@ -320,9 +320,7 @@ fn class(c: char) -> u8 {
 /// To the start of the next word, or the paragraph's end.
 fn word_right(doc: &Document, p: Pos) -> Pos {
     let text = doc.paragraphs()[p.para].text();
-    let Some(c) = text[p.offset..].chars().next() else {
-        return right(doc, p);
-    };
+    let Some(c) = text[p.offset..].chars().next() else { return right(doc, p) };
     let rest = text[p.offset..].trim_start_matches(|ch| class(ch) == class(c)).trim_start();
     Pos::new(p.para, text.len() - rest.len())
 }
@@ -333,8 +331,6 @@ fn word_left(doc: &Document, p: Pos) -> Pos {
     if p.offset == 0 {
         return left(doc, p);
     }
-    let Some(c) = head.chars().next_back() else {
-        return Pos::new(p.para, 0);
-    };
-    Pos::new(p.para, head.trim_end_matches(|ch| class(ch) == class(c)).len())
+    let last = head.chars().next_back().map(class);
+    Pos::new(p.para, head.trim_end_matches(|ch| Some(class(ch)) == last).len())
 }
