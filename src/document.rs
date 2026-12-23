@@ -201,17 +201,11 @@ impl Document {
         Pos::new(last, self.paras[last].text.len())
     }
 
-    /// Panics on a position outside the document or inside a UTF-8 character:
+    /// Panics on a reversed range, or an end outside the document or inside a character:
     /// that is a caller bug, and silently clamping would corrupt text.
-    fn check(&self, pos: Pos) {
-        let ok = self.paras.get(pos.para).is_some_and(|p| p.text.is_char_boundary(pos.offset));
-        assert!(ok, "invalid position {pos:?}");
-    }
-
-    fn check_range(&self, start: Pos, end: Pos) {
-        self.check(start);
-        self.check(end);
-        assert!(start <= end, "range reversed: {start:?}..{end:?}");
+    fn check(&self, start: Pos, end: Pos) {
+        let ok = |p: Pos| self.paras.get(p.para).is_some_and(|q| q.text.is_char_boundary(p.offset));
+        assert!(ok(start) && ok(end) && start <= end, "invalid range {start:?}..{end:?}");
     }
 
     /// Replaces paragraphs `range` with `paras` and returns the old ones.
@@ -264,7 +258,7 @@ impl Document {
 
     /// Deletes `start..end`, merging the end paragraph into the start one.
     pub fn delete(&mut self, start: Pos, end: Pos) {
-        self.check_range(start, end);
+        self.check(start, end);
         if start.para == end.para {
             return self.paras[start.para].remove(start.offset..end.offset);
         }
@@ -286,7 +280,7 @@ impl Document {
     /// The plain text of `start..end` with `\n` between paragraphs; a scene
     /// break inside it copies as `* * *`.
     pub fn text(&self, start: Pos, end: Pos) -> String {
-        self.check_range(start, end);
+        self.check(start, end);
         self.spans(start, end)
             .map(|(i, r)| match self.paras[i].kind {
                 // At the range's end only its start is in, which holds nothing.
@@ -299,7 +293,7 @@ impl Document {
 
     /// Turns `f` off if all of `start..end` has it, otherwise on for all of it.
     pub fn toggle_format(&mut self, start: Pos, end: Pos, f: Format) {
-        self.check_range(start, end);
+        self.check(start, end);
         let ranges: Vec<_> = self.spans(start, end).collect();
         let on = !ranges.iter().all(|(i, r)| self.paras[*i].all_have(r.clone(), f));
         for (i, r) in ranges {

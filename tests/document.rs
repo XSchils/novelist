@@ -196,7 +196,7 @@ fn delete_over_scene_break() {
 }
 
 #[test]
-#[should_panic(expected = "reversed")]
+#[should_panic(expected = "invalid range")]
 fn delete_reversed_range_panics() {
     doc(&["ab"]).delete(Pos::new(0, 2), Pos::new(0, 0));
 }
