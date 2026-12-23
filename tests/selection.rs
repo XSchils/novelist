@@ -159,7 +159,7 @@ fn typing_takes_the_style_before_it() {
     assert_eq!(p.text(), "YabXcd");
     assert_eq!(p.style_at(4), bold);
     assert_eq!(p.style_at(5), Style::default());
-    assert_eq!(p.runs()[0].len, 4);
+    assert_eq!(p.spans().next(), Some((0..4, bold)));
 }
 
 #[test]

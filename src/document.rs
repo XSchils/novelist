@@ -62,10 +62,6 @@ impl Paragraph {
         &self.text
     }
 
-    pub fn runs(&self) -> &[Run] {
-        &self.runs
-    }
-
     pub fn kind(&self) -> Kind {
         self.kind
     }
@@ -198,6 +194,12 @@ impl Document {
 
     pub fn paragraphs(&self) -> &[Paragraph] {
         &self.paras
+    }
+
+    /// The position after the last character.
+    pub fn end(&self) -> Pos {
+        let last = self.paras.len() - 1;
+        Pos::new(last, self.paras[last].text.len())
     }
 
     /// Panics on a position outside the document or inside a UTF-8 character:

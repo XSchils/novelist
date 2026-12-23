@@ -63,6 +63,12 @@ over, and its data was discarded.
   typing; the mouse over it shows the exact number in ink. It has no
   target, warning, setting or key, and is hidden for an empty chapter, in
   the chapter list, and when it doesn't fit beside the column.
+- F1 shows a guide to the shortcuts, grouped in two columns, in place of
+  the page or the chapter list; F1 or Esc goes back to it as it was. With
+  no menus or toolbar, nothing else in the app says what the keys are.
+  Every other key, click and scroll does nothing meanwhile, so text that
+  can't be seen can't change. The table in `src/keys.rs` is written by
+  hand, so a new shortcut needs a line there.
 - Autosave and daily backups run silently.
 - Ctrl+Shift+C copies the whole chapter (not its title, which Inkstone
   takes in its own field) as CF_HTML and plain text together. The HTML is
@@ -213,8 +219,8 @@ edit's p99 passes one frame or memory passes the limits below. Without
 Direct2D loaded those memory limits are loose, so they catch big leaks
 (say a chapter copy per undo step) rather than small growth. Idle CPU and
 cold start need the window, so they are measured by hand.
-`release.yml` runs the same exe size and benchmark checks before it
-publishes a release.
+`release.yml` doesn't repeat these checks, so tag only commits on `main`,
+which have passed them.
 
 Measured for v1.0.0 (release build, full-screen window at 120 dpi, a
 10k-word chapter open):

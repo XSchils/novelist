@@ -11,6 +11,7 @@ use novelist::count;
 use novelist::document::{Document, Format, Pos, Style, cf_html, clean_paste};
 use novelist::history::{Group, History};
 use novelist::ime::Composition;
+use novelist::keys;
 use novelist::layout::{FONT_SIZE, LINE, Layouts};
 use novelist::library::{Ask, Item, Moves, Picker};
 use novelist::save::Saver;
@@ -48,6 +49,8 @@ const INK: D2D1_COLOR_F = rgb(0.13, 0.13, 0.13);
 const MARK: D2D1_COLOR_F = rgb(0.78, 0.85, 0.96);
 /// The chapter's length, until the mouse is over it.
 const FAINT: D2D1_COLOR_F = rgb(0.78, 0.75, 0.71);
+/// What a shortcut does, in the guide.
+const SOFT: D2D1_COLOR_F = rgb(0.42, 0.4, 0.37);
 /// The length's top-left corner, in DIPs.
 const NOTE: (f32, f32) = (30.0, 18.0);
 const SCROLL_TIMER: usize = 1;
@@ -92,6 +95,8 @@ struct App {
     saver: Saver,
     /// The chapter list, while it is open (Ctrl+O).
     list: Option<Picker>,
+    /// The guide to the shortcuts is open (F1), over the page or the list.
+    guide: bool,
     /// The right edge of the corner that shows the chapter's length, in DIPs; 0 while hidden.
     corner: f32,
     /// The mouse is over that corner.
@@ -157,15 +162,12 @@ impl App {
     /// Ctrl+O: opens the chapter list on the current chapter's book, or the
     /// library's first book when there is none.
     fn open_list(&mut self) {
-        let library = library();
-        let book = self.path.as_ref().and_then(|p| p.parent()).map(PathBuf::from).or_else(|| {
-            let first = Picker::new(library.clone(), None, None).entries.into_iter().next();
-            first.and_then(|e| match e.item {
-                Item::Book(b) => Some(b),
-                Item::Chapter(_) => None,
-            })
-        });
-        self.list = Some(Picker::new(library, book, self.path.as_deref()));
+        let book = self.path.as_ref().and_then(|p| p.parent()).map(PathBuf::from);
+        let mut list = Picker::new(appdata().join("library"), book, self.path.as_deref());
+        if list.book.is_none() {
+            list.choose();
+        }
+        self.list = Some(list);
         self.invalidate();
     }
 
@@ -303,6 +305,10 @@ impl App {
     }
 
     fn wheel(&mut self, notches: f32) {
+        // The page is hidden, so it stays where it was.
+        if self.guide || self.list.is_some() {
+            return;
+        }
         let mut lines = 3u32;
         unsafe {
             let _ = SystemParametersInfoW(
@@ -338,10 +344,19 @@ impl App {
     }
 
     /// Handles a navigation key, with Shift extending the selection, Ctrl+A,
-    /// undo/redo, the clipboard and formatting; false for any other key.
+    /// undo/redo, the clipboard and formatting; false for any other key. While
+    /// the guide is open every key but F1 and Esc, which close it, does nothing.
     fn key(&mut self, vk: VIRTUAL_KEY) -> bool {
         let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
         let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
+        if vk == VK_F1 || self.guide {
+            if matches!(vk, VK_F1 | VK_ESCAPE) {
+                self.release();
+                self.guide = !self.guide;
+                self.invalidate();
+            }
+            return true;
+        }
         if self.list.is_some() {
             return self.list_key(vk, ctrl, shift);
         }
@@ -398,6 +413,9 @@ impl App {
 
     /// A typed UTF-16 unit: text, Enter or Backspace (Ctrl+Backspace by word).
     fn char(&mut self, unit: u16) {
+        if self.guide {
+            return;
+        }
         let text = match unit {
             _ if self.list.is_some() && (unit < 0x20 || unit == 0x7F) => {
                 String::from_utf16_lossy(&[unit])
@@ -420,6 +438,9 @@ impl App {
     /// WM_IME_COMPOSITION: types the result in, then shows what is still
     /// being composed at the caret.
     fn compose(&mut self, flags: u32) {
+        if self.guide {
+            return;
+        }
         unsafe {
             let himc = ImmGetContext(self.hwnd);
             // ponytail: the list takes only the result, so what is being composed
@@ -587,9 +608,7 @@ impl App {
     /// Ctrl+Shift+C: the whole chapter as CF_HTML (for Inkstone, keeping bold
     /// and italic) and as plain text for anything else.
     fn copy_chapter(&self) -> bool {
-        let last = self.doc.paragraphs().len() - 1;
-        let end = Pos::new(last, self.doc.paragraphs()[last].text().len());
-        let text = utf16(&self.doc.text(Pos::default(), end));
+        let text = utf16(&self.doc.text(Pos::default(), self.doc.end()));
         let html = cf_html(&self.doc.html()).into_bytes().into_iter().chain([0]).collect();
         let cf_html = unsafe { RegisterClipboardFormatW(w!("HTML Format")) };
         put_clipboard(self.hwnd, &[(cf_html, html), (CF_UNICODETEXT, text)])
@@ -827,11 +846,50 @@ impl App {
             let snap = |v: f32| (v * px).round() / px;
             let x = self.column_x();
             let at = |y| Vector2 { x: snap(x), y: snap(y) };
+            let fill = |[l, t, r, b]: [f32; 4], brush: &ID2D1SolidColorBrush| {
+                let rc =
+                    D2D_RECT_F { left: snap(l), top: snap(t), right: snap(r), bottom: snap(b) };
+                rt.FillRectangle(&rc, brush);
+            };
+            // The caret on a line at `y`: from the ascent to the descent, two device pixels wide.
+            let bar = |x, y| {
+                let (left, top) = (snap(x), snap(y + LINE * 0.8 - FONT_SIZE * 0.95));
+                fill([left, top, left + 2.0 / px, top + FONT_SIZE * 1.2], &brush);
+            };
             // Include paragraphs reaching into the top margin.
             let (mut i, mut y) = self.walk_back(0.0);
             rt.BeginDraw();
             rt.Clear(Some(&PAPER));
-            if let Some(list) = &self.list {
+            let page = self.list.is_none() && !self.guide;
+            if self.guide {
+                let (title, th) = self.layouts.title("Keys")?;
+                let lines = keys::GUIDE.map(keys::lines).into_iter().max().unwrap_or(0);
+                // Higher than usual on a screen too short for the margins.
+                let top = ((h - th - (lines + 1) as f32 * LINE) / 2.0).clamp(0.0, MARGIN);
+                rt.DrawTextLayout(at(top), &title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                let put = |text, italic, x, y, color| -> Result<()> {
+                    let (l, _) = self.layouts.line(text, italic)?;
+                    brush.SetColor(color);
+                    let origin = Vector2 { x: snap(x), y: snap(y) };
+                    rt.DrawTextLayout(origin, &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                    Ok(())
+                };
+                let mut x = (self.view().0 / 2.0 - keys::COLUMN).max(0.0);
+                for column in keys::GUIDE {
+                    let mut y = top + th + LINE;
+                    for (heading, rows) in column {
+                        put(heading, true, x, y, &INK)?;
+                        for (key, does) in *rows {
+                            y += LINE;
+                            put(key, false, x, y, &INK)?;
+                            put(does, false, x + keys::KEYS, y, &SOFT)?;
+                        }
+                        y += 2.0 * LINE;
+                    }
+                    x += keys::COLUMN;
+                }
+                brush.SetColor(&INK);
+            } else if let Some(list) = &self.list {
                 // The book's name, the filter with a caret, then a page of rows.
                 let mut y = MARGIN;
                 let (title, th) = self.layouts.title(&list.book_name())?;
@@ -839,11 +897,8 @@ impl App {
                 y += th + LINE;
                 let (query, qw) = self.layouts.line(&list.line(), false)?;
                 rt.DrawTextLayout(at(y), &query, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
-                let (left, top) = (snap(x + qw), snap(y + LINE * 0.8 - FONT_SIZE * 0.95));
-                let bar =
-                    D2D_RECT_F { left, top, right: left + 2.0 / px, bottom: top + FONT_SIZE * 1.2 };
                 if list.error.is_none() && !matches!(list.ask, Some(Ask::Delete(_))) {
-                    rt.FillRectangle(&bar, &brush);
+                    bar(x + qw, y);
                 }
                 y += 2.0 * LINE;
                 let rows = (((h - MARGIN - y) / LINE) as usize).max(1);
@@ -851,52 +906,29 @@ impl App {
                     list.shown().iter().enumerate().skip(list.index / rows * rows).take(rows)
                 {
                     if k == list.index {
-                        let (l, r) = (x - LINE / 2.0, x + self.layouts.width() + LINE / 2.0);
-                        let rc = D2D_RECT_F {
-                            left: snap(l),
-                            top: snap(y),
-                            right: snap(r),
-                            bottom: snap(y + LINE),
-                        };
-                        rt.FillRectangle(&rc, &mark);
+                        fill(
+                            [x - LINE / 2.0, y, x + self.layouts.width() + LINE / 2.0, y + LINE],
+                            &mark,
+                        );
                     }
                     let (l, _) = self.layouts.line(&e.label, matches!(e.item, Item::Book(_)))?;
                     rt.DrawTextLayout(at(y), &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                     y += LINE;
                 }
             }
-            while self.list.is_none() && i < self.doc.paragraphs().len() && y < h {
+            while page && i < self.doc.paragraphs().len() && y < h {
                 if let Some((title, _)) = self.heading.as_ref().filter(|_| i == 0) {
                     rt.DrawTextLayout(at(y), title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                 }
                 y += self.head(i);
                 let (l, height) = self.layouts.get(&self.doc, i).clone();
                 for [l, t, r, b] in highlight(&self.doc, &mut self.layouts, i, self.sel.range()) {
-                    rt.FillRectangle(
-                        &D2D_RECT_F {
-                            left: snap(x + l),
-                            top: snap(y + t),
-                            right: snap(x + r),
-                            bottom: snap(y + b),
-                        },
-                        &mark,
-                    );
+                    fill([x + l, y + t, x + r, y + b], &mark);
                 }
                 rt.DrawTextLayout(at(y), &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                 if i == self.sel.caret.pos.para {
                     let (cx, cy) = self.sel.caret.point(&self.doc, &mut self.layouts);
-                    // From the ascent to the descent, two device pixels wide.
-                    let top = snap(y + cy + LINE * 0.8 - FONT_SIZE * 0.95);
-                    let left = snap(x + cx);
-                    rt.FillRectangle(
-                        &D2D_RECT_F {
-                            left,
-                            top,
-                            right: left + 2.0 / px,
-                            bottom: top + FONT_SIZE * 1.2,
-                        },
-                        &brush,
-                    );
+                    bar(x + cx, y + cy);
                 }
                 y += height + GAP;
                 i += 1;
@@ -905,7 +937,7 @@ impl App {
             let n = count::characters(&self.doc);
             let (rough, w) = self.layouts.note(&count::rough(n))?;
             let right = NOTE.0 + w;
-            let shown = self.list.is_none() && n > 0 && right + LINE <= x;
+            let shown = page && n > 0 && right + LINE <= x;
             self.corner = if shown { right } else { 0.0 };
             if shown {
                 let l = if self.hover { self.layouts.note(&count::exact(n))?.0 } else { rough };
@@ -1033,18 +1065,12 @@ fn read(path: Option<PathBuf>) -> (String, Document, Option<PathBuf>) {
 
 /// The title in a chapter's file name.
 fn title(path: &Path) -> String {
-    let name = path.file_name().map(|s| s.to_string_lossy());
-    name.as_deref().and_then(chapter::parse_file_name).map_or("Untitled", |c| c.1).to_owned()
+    chapter::parse_path(path).map_or("Untitled", |c| c.1).to_owned()
 }
 
 /// `%APPDATA%\\Novelist`, where the app keeps everything.
 fn appdata() -> PathBuf {
     std::env::var_os("APPDATA").map_or(PathBuf::new(), |a| PathBuf::from(a).join("Novelist"))
-}
-
-/// `%APPDATA%\\Novelist\\library`, where the books are.
-fn library() -> PathBuf {
-    appdata().join("library")
 }
 
 /// Where [`App::remember`] keeps the spot the app reopens on.
@@ -1057,11 +1083,7 @@ fn state_file() -> PathBuf {
 fn backup() {
     let t = unsafe { GetLocalTime() };
     let today = format!("{:04}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay);
-    std::env::var_os("APPDATA").map(|appdata| {
-        std::thread::spawn(move || {
-            novelist::backup::daily(&PathBuf::from(appdata).join("Novelist"), &today)
-        })
-    });
+    std::thread::spawn(move || novelist::backup::daily(&appdata(), &today));
 }
 
 /// Covers the whole monitor the window is on, taskbar included.
@@ -1147,6 +1169,7 @@ fn main() -> Result<()> {
                 saved,
                 saver: Saver::default(),
                 list: None,
+                guide: false,
                 corner: 0.0,
                 hover: false,
             })
@@ -1186,7 +1209,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         WM_CHAR => with_app(|a| a.char(wparam.0 as u16)),
         WM_LBUTTONDOWN => {
             finish(hwnd);
-            with_app(|a| _ = a.list.is_none().then(|| a.press(lparam)))
+            with_app(|a| _ = (a.list.is_none() && !a.guide).then(|| a.press(lparam)))
         }
         WM_MOUSEMOVE => with_app(|a| a.mouse_move(lparam)),
         WM_MOUSELEAVE => with_app(|a| a.set_hover(false)),

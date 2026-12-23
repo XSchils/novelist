@@ -2,7 +2,7 @@
 //! wrapped lines hit-test its DirectWrite layout.
 
 use crate::document::{Document, Pos, Style};
-use crate::layout::Layouts;
+use crate::layout::{LINE, Layouts};
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::core::BOOL;
 
@@ -57,7 +57,7 @@ impl Caret {
             }
             Move::Up | Move::Down => self.vertical(doc, layouts, mv == Move::Down),
             Move::DocStart => Caret::default(),
-            Move::DocEnd => Caret::at(doc_end(doc)),
+            Move::DocEnd => Caret::at(doc.end()),
         };
     }
 
@@ -69,9 +69,8 @@ impl Caret {
         let (mut x, mut y, mut m) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default());
         unsafe { l.HitTestTextPosition(u - up as u32, up, &mut x, &mut y, &mut m) }
             .expect("DirectWrite hit test");
-        // The hit test's top is the glyphs' top, so take the line's from its metrics.
-        let (lines, i, _) = self.line(doc, layouts);
-        (x, lines[..i].iter().map(|m| m.height).sum())
+        // The hit test's top is the glyphs' top, so take the line's from its index.
+        (x, self.line(doc, layouts).1 as f32 * LINE)
     }
 
     /// The caret paragraph's lines, the caret's line and where that line starts (UTF-16).
@@ -102,13 +101,12 @@ impl Caret {
         let (para, line) = match (down, self.pos.para) {
             (true, p) if i + 1 < lines_here.len() => (p, i + 1),
             (true, p) if p + 1 < n => (p + 1, 0),
-            (true, _) => return Caret::at(doc_end(doc)),
+            (true, _) => return Caret::at(doc.end()),
             (false, p) if i > 0 => (p, i - 1),
             (false, p) if p > 0 => (p - 1, lines(&layouts.get(doc, p - 1).0).len() - 1),
             (false, _) => return Caret::default(),
         };
-        let ls = lines(&layouts.get(doc, para).0);
-        let y = ls[..line].iter().map(|m| m.height).sum::<f32>() + ls[line].height / 2.0;
+        let y = (line as f32 + 0.5) * LINE;
         Caret { goal: Some(x), ..Caret::hit(doc, layouts, para, x, y) }
     }
 
@@ -116,16 +114,13 @@ impl Caret {
     pub fn hit(doc: &Document, layouts: &mut Layouts, para: usize, x: f32, y: f32) -> Caret {
         let l = layouts.get(doc, para).0.clone();
         let lines = lines(&l);
-        let (mut line, mut top, mut start) = (0, 0.0, 0);
-        while line + 1 < lines.len() && y >= top + lines[line].height {
-            top += lines[line].height;
-            start += lines[line].length;
-            line += 1;
-        }
+        // Spacing is uniform, so every line is LINE tall; a negative y casts to 0.
+        let line = ((y / LINE) as usize).min(lines.len() - 1);
+        let start: u32 = lines[..line].iter().map(|m| m.length).sum();
         let (mut trailing, mut inside) = (BOOL::default(), BOOL::default());
         let mut m = DWRITE_HIT_TEST_METRICS::default();
         unsafe {
-            l.HitTestPoint(x, top + lines[line].height / 2.0, &mut trailing, &mut inside, &mut m)
+            l.HitTestPoint(x, (line as f32 + 0.5) * LINE, &mut trailing, &mut inside, &mut m)
         }
         .expect("DirectWrite hit test");
         let u = m.textPosition + if trailing.as_bool() { m.length } else { 0 };
@@ -261,9 +256,8 @@ pub fn highlight(
         let (mut x, mut y, mut m) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default());
         unsafe { l.HitTestTextPosition(len, false, &mut x, &mut y, &mut m) }
             .expect("DirectWrite hit test");
-        let top: f32 = lines[..lines.len() - 1].iter().map(|m| m.height).sum();
-        let h = lines[lines.len() - 1].height;
-        v.push([x, top, x + h / 4.0, top + h]);
+        let top = (lines.len() - 1) as f32 * LINE;
+        v.push([x, top, x + LINE / 4.0, top + LINE]);
     }
     v
 }
@@ -351,9 +345,4 @@ fn word_left(doc: &Document, p: Pos) -> Pos {
 /// Where the run of characters in `c`'s class that ends `head` starts.
 fn class_start(head: &str, c: char) -> Option<usize> {
     head.char_indices().rev().take_while(|&(_, ch)| class(ch) == class(c)).last().map(|(i, _)| i)
-}
-
-fn doc_end(doc: &Document) -> Pos {
-    let n = doc.paragraphs().len();
-    Pos::new(n - 1, doc.paragraphs()[n - 1].text().len())
 }
