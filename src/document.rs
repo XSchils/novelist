@@ -349,9 +349,8 @@ pub fn clean_paste(s: &str) -> String {
         .chars()
         .filter_map(|c| match c {
             // Word's line break (\v), form feed and the Unicode separators.
-            '\r' | '\u{b}' | '\u{c}' | '\u{2028}' | '\u{2029}' => Some('\n'),
+            '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{2028}' | '\u{2029}' => Some('\n'),
             '\t' => Some(' '),
-            '\n' => Some(c),
             c if c.is_control() => None,
             c => Some(c),
         })
