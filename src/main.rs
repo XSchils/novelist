@@ -157,15 +157,12 @@ impl App {
     /// Ctrl+O: opens the chapter list on the current chapter's book, or the
     /// library's first book when there is none.
     fn open_list(&mut self) {
-        let library = library();
-        let book = self.path.as_ref().and_then(|p| p.parent()).map(PathBuf::from).or_else(|| {
-            let first = Picker::new(library.clone(), None, None).entries.into_iter().next();
-            first.and_then(|e| match e.item {
-                Item::Book(b) => Some(b),
-                Item::Chapter(_) => None,
-            })
-        });
-        self.list = Some(Picker::new(library, book, self.path.as_deref()));
+        let book = self.path.as_ref().and_then(|p| p.parent()).map(PathBuf::from);
+        let mut list = Picker::new(appdata().join("library"), book, self.path.as_deref());
+        if list.book.is_none() {
+            list.choose();
+        }
+        self.list = Some(list);
         self.invalidate();
     }
 
@@ -1024,11 +1021,6 @@ fn title(path: &Path) -> String {
 /// `%APPDATA%\\Novelist`, where the app keeps everything.
 fn appdata() -> PathBuf {
     std::env::var_os("APPDATA").map_or(PathBuf::new(), |a| PathBuf::from(a).join("Novelist"))
-}
-
-/// `%APPDATA%\\Novelist\\library`, where the books are.
-fn library() -> PathBuf {
-    appdata().join("library")
 }
 
 /// Where [`App::remember`] keeps the spot the app reopens on.
