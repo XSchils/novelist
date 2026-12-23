@@ -10,7 +10,7 @@ fn counts_everything_but_whitespace_and_scene_breaks() {
 }
 
 #[test]
-fn rough_is_the_nearest_thousand_in_words() {
+fn rough_is_the_nearest_thousand() {
     for (n, text) in [
         (0, ""),
         (1, "under a thousand"),
@@ -20,9 +20,9 @@ fn rough_is_the_nearest_thousand_in_words() {
         (1_500, "about two thousand"),
         (8_412, "about eight thousand"),
         (19_000, "about nineteen thousand"),
-        (20_000, "about twenty thousand"),
-        (42_300, "about forty-two thousand"),
-        (99_499, "about ninety-nine thousand"),
+        (20_000, "about 20 thousand"),
+        (42_300, "about 42 thousand"),
+        (99_499, "about 99 thousand"),
         (99_500, "about 100 thousand"),
         (120_000, "about 120 thousand"),
     ] {

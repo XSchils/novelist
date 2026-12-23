@@ -154,7 +154,7 @@ pub fn around(doc: &Document, unit: Unit, p: Pos) -> (Pos, Pos) {
         }
     };
     let Some(c) = c else { return (p, p) };
-    let start = class_start(head, c).unwrap_or(p.offset);
+    let start = head.trim_end_matches(|ch| class(ch) == class(c)).len();
     let end = tail.find(|ch| class(ch) != class(c)).map_or(text.len(), |i| p.offset + i);
     (Pos::new(p.para, start), Pos::new(p.para, end))
 }
@@ -323,11 +323,8 @@ fn word_right(doc: &Document, p: Pos) -> Pos {
     let Some(c) = text[p.offset..].chars().next() else {
         return right(doc, p);
     };
-    let skip = |from: usize, f: &dyn Fn(char) -> bool| {
-        text[from..].find(|ch| !f(ch)).map_or(text.len(), |k| from + k)
-    };
-    let word_end = skip(p.offset, &|ch| class(ch) == class(c));
-    Pos::new(p.para, skip(word_end, &char::is_whitespace))
+    let rest = text[p.offset..].trim_start_matches(|ch| class(ch) == class(c)).trim_start();
+    Pos::new(p.para, text.len() - rest.len())
 }
 
 /// To the start of this or the previous word, or the paragraph's start.
@@ -339,10 +336,5 @@ fn word_left(doc: &Document, p: Pos) -> Pos {
     let Some(c) = head.chars().next_back() else {
         return Pos::new(p.para, 0);
     };
-    Pos::new(p.para, class_start(head, c).unwrap_or(head.len()))
-}
-
-/// Where the run of characters in `c`'s class that ends `head` starts.
-fn class_start(head: &str, c: char) -> Option<usize> {
-    head.char_indices().rev().take_while(|&(_, ch)| class(ch) == class(c)).last().map(|(i, _)| i)
+    Pos::new(p.para, head.trim_end_matches(|ch| class(ch) == class(c)).len())
 }

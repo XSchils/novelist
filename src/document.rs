@@ -315,31 +315,7 @@ impl Document {
             self.paras[i].set_format(r, f, on);
         }
     }
-}
 
-/// Pasted text made plain: each line becomes a paragraph, blank lines between
-/// them go, and so do control characters and (when there are several lines)
-/// the spaces around each. A single line keeps them, as it may go mid-sentence.
-pub fn clean_paste(s: &str) -> String {
-    let s: String = s
-        .chars()
-        .filter_map(|c| match c {
-            // Word's line break (\v), form feed and the Unicode separators.
-            '\r' | '\u{b}' | '\u{c}' | '\u{2028}' | '\u{2029}' => Some('\n'),
-            '\t' => Some(' '),
-            '\n' => Some(c),
-            c if c.is_control() => None,
-            c => Some(c),
-        })
-        .collect();
-    let lines: Vec<&str> = s.split('\n').filter(|l| !l.trim().is_empty()).collect();
-    match lines[..] {
-        [one] => one.to_string(),
-        _ => lines.iter().map(|l| l.trim()).collect::<Vec<_>>().join("\n"),
-    }
-}
-
-impl Document {
     /// The chapter as HTML paragraphs for Inkstone, with `<b>`/`<i>` around
     /// each styled run and a scene break as the text `* * *` (Inkstone drops
     /// alignment). Empty paragraphs are left out, as Markdown leaves them.
@@ -362,6 +338,27 @@ impl Document {
             .filter(|s| !s.is_empty())
             .map(|s| format!("<p>{s}</p>"))
             .collect()
+    }
+}
+
+/// Pasted text made plain: each line becomes a paragraph, blank lines between
+/// them go, and so do control characters and (when there are several lines)
+/// the spaces around each. A single line keeps them, as it may go mid-sentence.
+pub fn clean_paste(s: &str) -> String {
+    let s: String = s
+        .chars()
+        .filter_map(|c| match c {
+            // Word's line break (\v), form feed and the Unicode separators.
+            '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{2028}' | '\u{2029}' => Some('\n'),
+            '\t' => Some(' '),
+            c if c.is_control() => None,
+            c => Some(c),
+        })
+        .collect();
+    let lines: Vec<&str> = s.split('\n').filter(|l| !l.trim().is_empty()).collect();
+    match lines[..] {
+        [one] => one.to_string(),
+        _ => lines.iter().map(|l| l.trim()).collect::<Vec<_>>().join("\n"),
     }
 }
 

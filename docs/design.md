@@ -59,10 +59,11 @@ over, and its data was discarded.
   scene breaks, faint at the top left of the screen and fixed there. It is
   the one stat allowed back in: it answers "is this chapter too long?"
   without leaving the page. To stay out of the way it is worded to the
-  nearest thousand (*about eight thousand*), so it doesn't flicker while
-  typing; the mouse over it shows the exact number in ink. It has no
-  target, warning, setting or key, and is hidden for an empty chapter, in
-  the chapter list, and when it doesn't fit beside the column.
+  nearest thousand (*about eight thousand*, in digits from 20 up), so it
+  doesn't flicker while typing; the mouse over it shows the exact number
+  in ink. It has no target, warning, setting or key, and is hidden for an
+  empty chapter, in the chapter list, and when it doesn't fit beside the
+  column.
 - F1 shows a guide to the shortcuts, grouped in two columns, in place of
   the page or the chapter list; F1 or Esc goes back to it as it was. With
   no menus or toolbar, nothing else in the app says what the keys are.
