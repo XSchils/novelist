@@ -135,6 +135,7 @@ pub enum Ask {
 pub type Moves = Vec<(PathBuf, Option<PathBuf>)>;
 
 /// The open list: the book shown, the filter typed and the highlighted row.
+#[derive(Default)]
 pub struct Picker {
     pub library: PathBuf,
     pub book: Option<PathBuf>,
@@ -157,16 +158,7 @@ impl Picker {
             .iter()
             .position(|e| current.is_some_and(|c| e.item == Item::Chapter(c.to_owned())))
             .unwrap_or(0);
-        Self {
-            library,
-            book,
-            entries,
-            query: String::new(),
-            index,
-            ask: None,
-            name: String::new(),
-            error: None,
-        }
+        Self { library, book, entries, index, ..Self::default() }
     }
 
     pub fn book_name(&self) -> String {
