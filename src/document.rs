@@ -299,19 +299,13 @@ impl Document {
 /// them go, and so do control characters and (when there are several lines)
 /// the spaces around each. A single line keeps them, as it may go mid-sentence.
 pub fn clean_paste(s: &str) -> String {
-    let s: String = s
-        .chars()
-        .filter_map(|c| match c {
-            // Word's line break (\v), form feed and the Unicode separators.
-            '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{2028}' | '\u{2029}' => Some('\n'),
-            '\t' => Some(' '),
-            c if c.is_control() => None,
-            c => Some(c),
-        })
-        .collect();
-    let lines: Vec<&str> = s.split('\n').filter(|l| !l.trim().is_empty()).collect();
-    match lines[..] {
-        [one] => one.to_string(),
+    // With Word's line break (\v), form feed and the Unicode separators.
+    let breaks = ['\n', '\r', '\u{b}', '\u{c}', '\u{2028}', '\u{2029}'];
+    let s = s.replace('\t', " ");
+    let plain = s.split(breaks).map(|l| l.replace(char::is_control, ""));
+    let lines: Vec<_> = plain.filter(|l| !l.trim().is_empty()).collect();
+    match &lines[..] {
+        [one] => one.clone(),
         _ => lines.iter().map(|l| l.trim()).collect::<Vec<_>>().join("\n"),
     }
 }
