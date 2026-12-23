@@ -11,6 +11,7 @@ use novelist::count;
 use novelist::document::{Document, Format, Pos, Style, cf_html, clean_paste};
 use novelist::history::{Group, History};
 use novelist::ime::Composition;
+use novelist::keys;
 use novelist::layout::{FONT_SIZE, LINE, Layouts};
 use novelist::library::{Ask, Item, Moves, Picker};
 use novelist::save::Saver;
@@ -48,6 +49,8 @@ const INK: D2D1_COLOR_F = rgb(0.13, 0.13, 0.13);
 const MARK: D2D1_COLOR_F = rgb(0.78, 0.85, 0.96);
 /// The chapter's length, until the mouse is over it.
 const FAINT: D2D1_COLOR_F = rgb(0.78, 0.75, 0.71);
+/// What a shortcut does, in the guide.
+const SOFT: D2D1_COLOR_F = rgb(0.42, 0.4, 0.37);
 /// The length's top-left corner, in DIPs.
 const NOTE: (f32, f32) = (30.0, 18.0);
 const SCROLL_TIMER: usize = 1;
@@ -92,6 +95,8 @@ struct App {
     saver: Saver,
     /// The chapter list, while it is open (Ctrl+O).
     list: Option<Picker>,
+    /// The guide to the shortcuts is open (F1), over the page or the list.
+    guide: bool,
     /// The right edge of the corner that shows the chapter's length, in DIPs; 0 while hidden.
     corner: f32,
     /// The mouse is over that corner.
@@ -300,6 +305,9 @@ impl App {
     }
 
     fn wheel(&mut self, notches: f32) {
+        if self.guide {
+            return;
+        }
         let mut lines = 3u32;
         unsafe {
             let _ = SystemParametersInfoW(
@@ -335,10 +343,19 @@ impl App {
     }
 
     /// Handles a navigation key, with Shift extending the selection, Ctrl+A,
-    /// undo/redo, the clipboard and formatting; false for any other key.
+    /// undo/redo, the clipboard and formatting; false for any other key. While
+    /// the guide is open every key but F1 and Esc, which close it, does nothing.
     fn key(&mut self, vk: VIRTUAL_KEY) -> bool {
         let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
         let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
+        if vk == VK_F1 || self.guide {
+            if matches!(vk, VK_F1 | VK_ESCAPE) {
+                self.release();
+                self.guide = !self.guide;
+                self.invalidate();
+            }
+            return true;
+        }
         if self.list.is_some() {
             return self.list_key(vk, ctrl, shift);
         }
@@ -395,6 +412,9 @@ impl App {
 
     /// A typed UTF-16 unit: text, Enter or Backspace (Ctrl+Backspace by word).
     fn char(&mut self, unit: u16) {
+        if self.guide {
+            return;
+        }
         let text = match unit {
             _ if self.list.is_some() && (unit < 0x20 || unit == 0x7F) => {
                 String::from_utf16_lossy(&[unit])
@@ -417,6 +437,9 @@ impl App {
     /// WM_IME_COMPOSITION: types the result in, then shows what is still
     /// being composed at the caret.
     fn compose(&mut self, flags: u32) {
+        if self.guide {
+            return;
+        }
         unsafe {
             let himc = ImmGetContext(self.hwnd);
             // ponytail: the list takes only the result, so what is being composed
@@ -836,7 +859,36 @@ impl App {
             let (mut i, mut y) = self.walk_back(0.0);
             rt.BeginDraw();
             rt.Clear(Some(&PAPER));
-            if let Some(list) = &self.list {
+            let page = self.list.is_none() && !self.guide;
+            if self.guide {
+                let (title, th) = self.layouts.title("Keys")?;
+                let lines = keys::GUIDE.map(keys::lines).into_iter().max().unwrap_or(0);
+                // Higher than usual on a screen too short for the margins.
+                let top = ((h - th - (lines + 1) as f32 * LINE) / 2.0).clamp(0.0, MARGIN);
+                rt.DrawTextLayout(at(top), &title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                let put = |text, italic, x, y, color| -> Result<()> {
+                    let (l, _) = self.layouts.line(text, italic)?;
+                    brush.SetColor(color);
+                    let origin = Vector2 { x: snap(x), y: snap(y) };
+                    rt.DrawTextLayout(origin, &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                    Ok(())
+                };
+                let mut x = (self.view().0 / 2.0 - keys::COLUMN).max(0.0);
+                for column in keys::GUIDE {
+                    let mut y = top + th + LINE;
+                    for (heading, rows) in column {
+                        put(heading, true, x, y, &INK)?;
+                        for (key, does) in *rows {
+                            y += LINE;
+                            put(key, false, x, y, &INK)?;
+                            put(does, false, x + keys::KEYS, y, &SOFT)?;
+                        }
+                        y += 2.0 * LINE;
+                    }
+                    x += keys::COLUMN;
+                }
+                brush.SetColor(&INK);
+            } else if let Some(list) = &self.list {
                 // The book's name, the filter with a caret, then a page of rows.
                 let mut y = MARGIN;
                 let (title, th) = self.layouts.title(&list.book_name())?;
@@ -863,7 +915,7 @@ impl App {
                     y += LINE;
                 }
             }
-            while self.list.is_none() && i < self.doc.paragraphs().len() && y < h {
+            while page && i < self.doc.paragraphs().len() && y < h {
                 if let Some((title, _)) = self.heading.as_ref().filter(|_| i == 0) {
                     rt.DrawTextLayout(at(y), title, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                 }
@@ -884,7 +936,7 @@ impl App {
             let n = count::characters(&self.doc);
             let (rough, w) = self.layouts.note(&count::rough(n))?;
             let right = NOTE.0 + w;
-            let shown = self.list.is_none() && n > 0 && right + LINE <= x;
+            let shown = page && n > 0 && right + LINE <= x;
             self.corner = if shown { right } else { 0.0 };
             if shown {
                 let l = if self.hover { self.layouts.note(&count::exact(n))?.0 } else { rough };
@@ -1116,6 +1168,7 @@ fn main() -> Result<()> {
                 saved,
                 saver: Saver::default(),
                 list: None,
+                guide: false,
                 corner: 0.0,
                 hover: false,
             })
@@ -1155,7 +1208,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         WM_CHAR => with_app(|a| a.char(wparam.0 as u16)),
         WM_LBUTTONDOWN => {
             finish(hwnd);
-            with_app(|a| _ = a.list.is_none().then(|| a.press(lparam)))
+            with_app(|a| _ = (a.list.is_none() && !a.guide).then(|| a.press(lparam)))
         }
         WM_MOUSEMOVE => with_app(|a| a.mouse_move(lparam)),
         WM_MOUSELEAVE => with_app(|a| a.set_hover(false)),

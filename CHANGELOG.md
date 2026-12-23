@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- F1 shows a guide to every shortcut in place of the page or the chapter list; F1 or Esc goes back (#56).
 - The open chapter's length shows faintly at the top left, as in *about eight thousand* characters without spaces; put the mouse over it for the exact number (#53).
 
 ## [1.0.0] - 2026-12-21
