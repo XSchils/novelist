@@ -18,6 +18,7 @@ use novelist::paper::{self, PAPERS};
 use novelist::save::Saver;
 use novelist::scroll::{GAP, Scroll};
 use novelist::state::Spot;
+use windows::Foundation::Numerics::Vector2;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
@@ -35,7 +36,6 @@ use windows::Win32::UI::Input::Ime::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, Result, w};
-use windows_numerics::Vector2;
 
 /// Widest text column, in DIPs: about 70 characters of the body font.
 const COLUMN: f32 = 680.0;

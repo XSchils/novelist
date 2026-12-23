@@ -6,8 +6,8 @@ description = "A distraction-free writing app for Windows."
 publish = false
 
 [dependencies]
-windows-numerics = "0.101"
 windows = { version = "0.101", features = [
+    "Foundation_Numerics",
     "Win32_Foundation",
     "Win32_Graphics_Direct2D",
     "Win32_Graphics_Direct2D_Common",
