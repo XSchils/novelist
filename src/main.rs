@@ -1008,12 +1008,10 @@ fn clipboard(hwnd: HWND) -> Option<String> {
             if p.is_null() {
                 return None;
             }
-            let n = GlobalSize(mem) / 2;
-            let units = std::slice::from_raw_parts(p, n);
-            let len = units.iter().position(|&u| u == 0).unwrap_or(n);
-            let s = String::from_utf16_lossy(&units[..len]);
+            let units = std::slice::from_raw_parts(p, GlobalSize(mem) / 2);
+            let s = units.split(|&u| u == 0).next().map(String::from_utf16_lossy);
             let _ = GlobalUnlock(mem);
-            Some(s)
+            s
         });
         let _ = CloseClipboard();
         text
