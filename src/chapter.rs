@@ -34,12 +34,7 @@ fn paragraph(p: &Paragraph) -> String {
     let (mut out, mut style) = (String::new(), Style::default());
     for (r, s) in p.spans() {
         out += markers(style, s);
-        p.text()[r].chars().for_each(|c| {
-            if matches!(c, '*' | '\\') {
-                out.push('\\');
-            }
-            out.push(c);
-        });
+        out += &p.text()[r].replace('\\', r"\\").replace('*', r"\*");
         style = s;
     }
     out + markers(style, Style::default())
