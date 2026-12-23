@@ -44,8 +44,7 @@ impl Caret {
             Move::WordLeft => Caret::at(word_left(doc, p)),
             Move::WordRight => Caret::at(word_right(doc, p)),
             Move::LineStart => {
-                let (_, _, start) = self.line(doc, layouts);
-                Caret::at(Pos::new(p.para, to_byte(text, start)))
+                Caret::at(Pos::new(p.para, to_byte(text, self.line(doc, layouts).2)))
             }
             Move::LineEnd => {
                 let (lines, i, start) = self.line(doc, layouts);
