@@ -10,6 +10,7 @@ pub mod ime;
 pub mod keys;
 pub mod layout;
 pub mod library;
+pub mod paper;
 pub mod save;
 pub mod scroll;
 pub mod state;
