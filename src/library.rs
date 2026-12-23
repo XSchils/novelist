@@ -78,9 +78,7 @@ fn file_name(n: usize, title: &str) -> io::Result<String> {
 /// is fine).
 fn rename(from: &Path, to: &Path) -> io::Result<()> {
     match to.exists() && !from.as_os_str().eq_ignore_ascii_case(to) {
-        true => {
-            Err(io::Error::new(io::ErrorKind::AlreadyExists, "A chapter has that name already"))
-        }
+        true => Err(refuse("A chapter has that name already")),
         false => std::fs::rename(from, to),
     }
 }
