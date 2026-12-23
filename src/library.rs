@@ -153,11 +153,6 @@ impl Picker {
         self.entries.iter().filter(hit).collect()
     }
 
-    pub fn set_query(&mut self, query: String) {
-        self.query = query;
-        self.index = 0;
-    }
-
     /// Moves the highlight `by` rows, stopping at either end.
     pub fn step(&mut self, by: isize) {
         let last = self.shown().len().saturating_sub(1);

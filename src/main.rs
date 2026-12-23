@@ -197,7 +197,7 @@ impl App {
         let Some(list) = &mut self.list else { return };
         list.error = None;
         let asking = list.ask.is_some();
-        let mut s = if asking { list.name.clone() } else { list.query.clone() };
+        let s = if asking { &mut list.name } else { &mut list.query };
         match text {
             "\r" if asking => return self.act(Picker::answer),
             "\r" => {
@@ -208,13 +208,11 @@ impl App {
             }
             "\x08" => _ = s.pop(),
             "\x7f" => s.clear(),
-            t if t.chars().any(char::is_control) => {}
-            t => s += t,
+            t if t.chars().any(char::is_control) => return,
+            t => *s += t,
         }
-        match asking {
-            true => list.name = s,
-            false if s != list.query => list.set_query(s),
-            false => {}
+        if !asking {
+            list.index = 0;
         }
         self.invalidate();
     }

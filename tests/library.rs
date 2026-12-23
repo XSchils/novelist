@@ -33,11 +33,11 @@ fn typing_filters_by_every_word_ignoring_case() {
     let lib = library("filter");
     let mut p = Picker::new(lib.clone(), Some(lib.join("Ashes")), None);
     p.step(2);
-    p.set_query("the FALL".into());
+    (p.query, p.index) = ("the FALL".into(), 0);
     assert_eq!((labels(&p), p.index), (vec!["10  The Fall"], 0));
-    p.set_query("10".into());
+    (p.query, p.index) = ("10".into(), 0);
     assert_eq!(labels(&p), ["10  The Fall"]);
-    p.set_query("zzz".into());
+    (p.query, p.index) = ("zzz".into(), 0);
     assert!(labels(&p).is_empty());
     assert_eq!(p.choose(), None);
 }
@@ -59,7 +59,7 @@ fn enter_opens_a_chapter_or_switches_book() {
     p.step(1);
     assert_eq!(p.choose(), Some(lib.join("Ashes").join("002 Rain.md")));
 
-    p.set_query("bloom".into());
+    (p.query, p.index) = ("bloom".into(), 0);
     assert_eq!(p.choose(), None);
     assert_eq!((p.book_name(), p.query.as_str()), ("Bloom".into(), ""));
     assert_eq!(labels(&p), ["1  Seed", "Ashes"]);
