@@ -51,8 +51,6 @@ const DRAG_TIMER: usize = 2;
 const SAVE_TIMER: usize = 3;
 /// Not imported from Win32_System_Ole, which would be the only use of that feature.
 const CF_UNICODETEXT: u32 = 13;
-/// Likewise for Win32_UI_Controls.
-const WM_MOUSELEAVE: u32 = 0x02A3;
 
 struct App {
     hwnd: HWND,
@@ -722,28 +720,14 @@ impl App {
         }
     }
 
-    /// Inks the chapter's length while the mouse is over it.
-    fn set_hover(&mut self, over: bool) {
+    fn mouse_move(&mut self, lparam: LPARAM) {
+        let (x, y) = self.point(lparam);
+        let over = self.drag.is_none() && x < self.corner && y < NOTE.1 + LINE;
+        // Inks the chapter's length while the mouse is over it.
         if over != self.hover {
             self.hover = over;
             self.invalidate();
         }
-    }
-
-    fn mouse_move(&mut self, lparam: LPARAM) {
-        let (x, y) = self.point(lparam);
-        let over = self.drag.is_none() && x < self.corner && y < NOTE.1 + LINE;
-        if over && !self.hover {
-            // Asks for WM_MOUSELEAVE, for when it goes straight to another monitor.
-            let mut t = TRACKMOUSEEVENT {
-                cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                dwFlags: TME_LEAVE,
-                hwndTrack: self.hwnd,
-                dwHoverTime: 0,
-            };
-            let _ = unsafe { TrackMouseEvent(&mut t) };
-        }
-        self.set_hover(over);
         if self.drag.is_some() {
             self.mouse = (x, y);
             self.drag_to();
@@ -1141,7 +1125,6 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             with_app(|a| _ = (a.list.is_none() && !a.guide).then(|| a.press(lparam)))
         }
         WM_MOUSEMOVE => with_app(|a| a.mouse_move(lparam)),
-        WM_MOUSELEAVE => with_app(|a| a.set_hover(false)),
         WM_LBUTTONUP | WM_CAPTURECHANGED => with_app(App::release),
         WM_KILLFOCUS => {
             finish(hwnd);
