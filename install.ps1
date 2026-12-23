@@ -25,6 +25,5 @@ New-Item -ItemType Directory -Force $dir | Out-Null
 Copy-Item $built $exe -Force
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
 $shortcut.TargetPath = $exe
-$shortcut.WorkingDirectory = $dir
 $shortcut.Save()
 "Installed. Start > Novelist opens it."
