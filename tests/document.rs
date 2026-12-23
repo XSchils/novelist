@@ -21,7 +21,7 @@ fn doc(paras: &[&str]) -> Document {
 
 #[test]
 fn new_document_has_one_empty_paragraph() {
-    let d = Document::default();
+    let d = Document::from_paragraphs(vec![]);
     assert_eq!(texts(&d), [""]);
     assert!(runs(&d, 0).is_empty());
 }
@@ -69,7 +69,7 @@ fn insert_past_last_paragraph_panics() {
 
 #[test]
 fn split_at_start_middle_and_end() {
-    let mut d = Document::default();
+    let mut d = Document::from_paragraphs(vec![]);
     d.insert(Pos::new(0, 0), "aé", P);
     d.insert(Pos::new(0, 3), "bç", B);
     // "aébç": split inside the bold run, after the plain one.
@@ -136,7 +136,7 @@ fn split_and_insert_on_scene_break() {
 
 #[test]
 fn delete_within_paragraph_multibyte() {
-    let mut d = Document::default();
+    let mut d = Document::from_paragraphs(vec![]);
     d.insert(Pos::new(0, 0), "日本", P);
     d.insert(Pos::new(0, 6), "語だ", B);
     // Delete "本語": across the run boundary.
@@ -147,7 +147,7 @@ fn delete_within_paragraph_multibyte() {
 
 #[test]
 fn delete_whole_run_and_empty_range() {
-    let mut d = Document::default();
+    let mut d = Document::from_paragraphs(vec![]);
     d.insert(Pos::new(0, 0), "a", P);
     d.insert(Pos::new(0, 1), "b", B);
     d.insert(Pos::new(0, 2), "c", P);

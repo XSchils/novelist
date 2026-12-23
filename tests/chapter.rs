@@ -61,7 +61,7 @@ fn non_ascii_text_and_titles_round_trip() {
 
 #[test]
 fn empty_document_round_trips() {
-    round_trip(&Document::default());
+    round_trip(&Document::from_paragraphs(vec![]));
 }
 
 #[test]

@@ -165,12 +165,6 @@ pub struct Document {
     paras: Vec<Paragraph>,
 }
 
-impl Default for Document {
-    fn default() -> Self {
-        Self::from_paragraphs(Vec::new())
-    }
-}
-
 impl Document {
     pub fn from_paragraphs(mut paras: Vec<Paragraph>) -> Self {
         if paras.is_empty() {
