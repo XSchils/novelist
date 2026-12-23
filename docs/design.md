@@ -128,12 +128,14 @@ needs a reason tied to goal 1.
   pixels, and lines use uniform spacing so a fallback font (CJK, say) can't
   make one line taller. Measured on a 10k-word chapter at 1920x991, 120 dpi
   (#7): a scroll frame takes 4.5 ms median and under 10 ms at p95.
-- **Page:** a borderless popup window covering the whole monitor,
+- **Page:** a borderless popup window covering the whole main screen,
   taskbar included, so there is no title bar or chrome to look at (Alt+F4
-  closes it). The column is at most 680 DIPs, about 70 characters of
-  Georgia at 20 DIPs with 1.5 line height, centred, with three lines of
-  margin above and below. The chapter title sits above the first
-  paragraph, centred and 1.6 times larger, and scrolls with the text.
+  closes it). It is sized by hand, not maximised: a maximised one keeps its
+  old size when the resolution drops. The column is at most 680 DIPs,
+  about 70 characters of Georgia at 20 DIPs with 1.5 line height, centred,
+  with three lines of margin above and below. The chapter title sits above
+  the first paragraph, centred and 1.6 times larger, and scrolls with the
+  text.
 - **Caret:** a position plus an "upstream" flag, so at a wrap point it can
   sit at the end of the line above (after End) instead of the start of the
   next. Home/End, Up/Down and PgUp/PgDn work on visual lines by hit-testing

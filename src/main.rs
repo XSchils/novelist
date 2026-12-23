@@ -23,10 +23,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::DirectWrite::IDWriteTextLayout;
-use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, InvalidateRect, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
-    ValidateRect,
-};
+use windows::Win32::Graphics::Gdi::{InvalidateRect, ValidateRect};
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::*;
@@ -1050,15 +1047,10 @@ fn backup() {
     std::thread::spawn(move || novelist::backup::daily(&appdata(), &today));
 }
 
-/// Covers the whole monitor the window is on, taskbar included.
+/// Covers the whole main screen, taskbar included.
 fn fill(hwnd: HWND) {
-    unsafe {
-        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        if GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
-            let r = mi.rcMonitor;
-            let _ = MoveWindow(hwnd, r.left, r.top, r.right - r.left, r.bottom - r.top, true);
-        }
-    }
+    let (w, h) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+    _ = unsafe { MoveWindow(hwnd, 0, 0, w, h, true) };
 }
 
 fn main() -> Result<()> {
