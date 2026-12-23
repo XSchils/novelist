@@ -3,6 +3,7 @@
 pub mod backup;
 pub mod caret;
 pub mod chapter;
+pub mod count;
 pub mod document;
 pub mod history;
 pub mod ime;
