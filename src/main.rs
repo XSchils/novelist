@@ -147,12 +147,8 @@ impl App {
 
     /// Lays out the chapter title at the column width.
     fn retitle(&mut self) {
-        self.heading = Some(
-            self.layouts
-                .title(&self.title)
-                .map(|(l, h)| (l, h + 2.0 * LINE))
-                .expect("DirectWrite layout"),
-        );
+        let (l, h) = self.layouts.title(&self.title).expect("DirectWrite layout");
+        self.heading = Some((l, h + 2.0 * LINE));
     }
 
     /// Ctrl+O: opens the chapter list on the current chapter's book, or the
