@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use novelist::caret::{Caret, Move, Selection};
-use novelist::document::{Document, Format, Paragraph, Pos};
+use novelist::document::{Document, Paragraph, Pos};
 use novelist::history::{Group, History, PAUSE};
 use novelist::layout::Layouts;
 
@@ -132,7 +132,7 @@ fn formatting_is_undoable_and_keeps_the_selection() {
     let sel = e.sel;
     e.h.change(&mut e.doc, &mut e.l, &mut e.sel, None, e.t, |d, s| {
         let (a, b) = s.range();
-        d.toggle_format(a, b, Format::Bold);
+        d.toggle_format(a, b, |s| &mut s.bold);
     });
     let bold = e.doc.clone();
     assert_ne!(bold, before);

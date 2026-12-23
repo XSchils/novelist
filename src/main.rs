@@ -381,8 +381,8 @@ impl App {
                     self.edit(&text, None);
                 }
             }
-            (VK_B, true) => self.format(Format::Bold),
-            (VK_I, true) => self.format(Format::Italic),
+            (VK_B, true) => self.format(|s| &mut s.bold),
+            (VK_I, true) => self.format(|s| &mut s.italic),
             (VK_D, true) if shift => self.change(None, |doc, sel| {
                 sel.replace("", None, doc);
                 *sel = Selection::at(Caret::at(doc.insert_scene_break(sel.caret.pos)));
@@ -530,7 +530,7 @@ impl App {
         let (s, e) = self.sel.range();
         if s == e {
             let mut style = self.typing().unwrap_or(self.sel.style(&self.doc));
-            *f.of(&mut style) ^= true;
+            *f(&mut style) ^= true;
             self.typing = Some((s, style));
         } else {
             self.change(None, |doc, _| doc.toggle_format(s, e, f));

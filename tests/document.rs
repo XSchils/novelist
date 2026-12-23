@@ -1,4 +1,4 @@
-use novelist::document::{Document, Format, Kind, Paragraph, Pos, Style, cf_html, clean_paste};
+use novelist::document::{Document, Kind, Paragraph, Pos, Style, cf_html, clean_paste};
 
 const B: Style = Style { bold: true, italic: false };
 const I: Style = Style { bold: false, italic: true };
@@ -205,20 +205,20 @@ fn delete_reversed_range_panics() {
 fn toggle_bold_on_part_then_off() {
     let mut d = doc(&["héllo wörld"]);
     let (s, e) = (Pos::new(0, 1), Pos::new(0, "héllo".len()));
-    d.toggle_format(s, e, Format::Bold);
+    d.toggle_format(s, e, |s| &mut s.bold);
     assert_eq!(runs(&d, 0), [("h", P), ("éllo", B), (" wörld", P)]);
-    d.toggle_format(s, e, Format::Bold);
+    d.toggle_format(s, e, |s| &mut s.bold);
     assert_eq!(runs(&d, 0), [("héllo wörld", P)]);
 }
 
 #[test]
 fn toggle_mixed_range_turns_on_and_keeps_other_format() {
     let mut d = doc(&["abcd"]);
-    d.toggle_format(Pos::new(0, 1), Pos::new(0, 2), Format::Bold);
-    d.toggle_format(Pos::new(0, 0), Pos::new(0, 2), Format::Italic);
+    d.toggle_format(Pos::new(0, 1), Pos::new(0, 2), |s| &mut s.bold);
+    d.toggle_format(Pos::new(0, 0), Pos::new(0, 2), |s| &mut s.italic);
     assert_eq!(runs(&d, 0), [("a", I), ("b", BI), ("cd", P)]);
     // "abc" is only partly bold, so the toggle makes all of it bold.
-    d.toggle_format(Pos::new(0, 0), Pos::new(0, 3), Format::Bold);
+    d.toggle_format(Pos::new(0, 0), Pos::new(0, 3), |s| &mut s.bold);
     assert_eq!(runs(&d, 0), [("ab", BI), ("c", B), ("d", P)]);
 }
 
@@ -232,15 +232,15 @@ fn toggle_across_paragraphs_at_edges() {
     ]);
     // From the end of "one" to the start of "twö": nothing to format, no change.
     let before = d.clone();
-    d.toggle_format(Pos::new(0, 3), Pos::new(3, 0), Format::Italic);
+    d.toggle_format(Pos::new(0, 3), Pos::new(3, 0), |s| &mut s.italic);
     assert_eq!(d, before);
 
-    d.toggle_format(Pos::new(0, 1), Pos::new(3, 2), Format::Italic);
+    d.toggle_format(Pos::new(0, 1), Pos::new(3, 2), |s| &mut s.italic);
     assert_eq!(runs(&d, 0), [("o", P), ("ne", I)]);
     assert_eq!(runs(&d, 3), [("tw", I), ("ö", P)]);
     assert_eq!(d.paragraphs()[2].kind(), Kind::SceneBreak);
 
-    d.toggle_format(Pos::new(0, 1), Pos::new(3, 2), Format::Italic);
+    d.toggle_format(Pos::new(0, 1), Pos::new(3, 2), |s| &mut s.italic);
     assert_eq!(runs(&d, 0), [("one", P)]);
     assert_eq!(runs(&d, 3), [("twö", P)]);
 }
@@ -248,7 +248,7 @@ fn toggle_across_paragraphs_at_edges() {
 #[test]
 fn empty_toggle_changes_nothing() {
     let mut d = doc(&["ab"]);
-    d.toggle_format(Pos::new(0, 1), Pos::new(0, 1), Format::Bold);
+    d.toggle_format(Pos::new(0, 1), Pos::new(0, 1), |s| &mut s.bold);
     assert_eq!(runs(&d, 0), [("ab", P)]);
 }
 
@@ -292,7 +292,7 @@ fn scene_break_splits_and_keeps_only_text_before_it() {
     let kinds = |d: &Document| d.paragraphs().iter().map(|p| p.kind()).collect::<Vec<_>>();
     // Mid-paragraph: text, break, the rest; the caret starts the rest.
     let mut d = doc(&["onetwo"]);
-    d.toggle_format(Pos::new(0, 3), Pos::new(0, 6), Format::Bold);
+    d.toggle_format(Pos::new(0, 3), Pos::new(0, 6), |s| &mut s.bold);
     assert_eq!(d.insert_scene_break(Pos::new(0, 3)), Pos::new(2, 0));
     assert_eq!(texts(&d), ["one", "", "two"]);
     assert_eq!(kinds(&d)[1], Kind::SceneBreak);

@@ -9,20 +9,8 @@ pub struct Style {
     pub italic: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Format {
-    Bold,
-    Italic,
-}
-
-impl Format {
-    pub fn of(self, s: &mut Style) -> &mut bool {
-        match self {
-            Format::Bold => &mut s.bold,
-            Format::Italic => &mut s.italic,
-        }
-    }
-}
+/// Picks the style flag to change.
+pub type Format = fn(&mut Style) -> &mut bool;
 
 /// `len` bytes of text in one style. A paragraph's runs cover its text exactly,
 /// with no empty runs and no two neighbours in the same style.
@@ -116,13 +104,13 @@ impl Paragraph {
     }
 
     fn all_have(&self, range: Range<usize>, f: Format) -> bool {
-        self.spans().all(|(r, mut s)| r.end <= range.start || r.start >= range.end || *f.of(&mut s))
+        self.spans().all(|(r, mut s)| r.end <= range.start || r.start >= range.end || *f(&mut s))
     }
 
     fn set_format(&mut self, range: Range<usize>, f: Format, on: bool) {
         let tail = split_runs(&mut self.runs, range.end);
         let mut mid = split_runs(&mut self.runs, range.start);
-        mid.iter_mut().for_each(|r| *f.of(&mut r.style) = on);
+        mid.iter_mut().for_each(|r| *f(&mut r.style) = on);
         self.runs.extend(mid);
         self.runs.extend(tail);
         normalize(&mut self.runs);
