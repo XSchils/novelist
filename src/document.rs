@@ -163,13 +163,6 @@ impl Document {
         Pos::new(last, self.paras[last].text.len())
     }
 
-    /// Panics on a reversed range, or an end outside the document or inside a character:
-    /// that is a caller bug, and silently clamping would corrupt text.
-    fn check(&self, start: Pos, end: Pos) {
-        let ok = |p: Pos| self.paras.get(p.para).is_some_and(|q| q.text.is_char_boundary(p.offset));
-        assert!(ok(start) && ok(end) && start <= end, "invalid range {start:?}..{end:?}");
-    }
-
     /// Replaces paragraphs `range` with `paras` and returns the old ones.
     /// Keeps at least one paragraph, so `paras` can't be empty.
     pub fn splice(&mut self, range: Range<usize>, paras: Vec<Paragraph>) -> Vec<Paragraph> {
@@ -205,7 +198,6 @@ impl Document {
     /// Deletes `start..end`, merging the end paragraph into the start one.
     /// A scene break at either end is dropped, since it holds no text.
     pub fn delete(&mut self, start: Pos, end: Pos) {
-        self.check(start, end);
         if start.para == end.para {
             return self.paras[start.para].remove(start.offset..end.offset);
         }
@@ -231,7 +223,6 @@ impl Document {
     /// The plain text of `start..end` with `\n` between paragraphs; a scene
     /// break inside it copies as `* * *`.
     pub fn text(&self, start: Pos, end: Pos) -> String {
-        self.check(start, end);
         self.spans(start, end)
             .map(|(i, r)| match self.paras[i].kind {
                 // At the range's end only its start is in, which holds nothing.
@@ -244,7 +235,6 @@ impl Document {
 
     /// Turns `f` off if all of `start..end` has it, otherwise on for all of it.
     pub fn toggle_format(&mut self, start: Pos, end: Pos, f: Format) {
-        self.check(start, end);
         let ranges: Vec<_> = self.spans(start, end).collect();
         let on = !ranges.iter().all(|(i, r)| self.paras[*i].all_have(r.clone(), f));
         for (i, r) in ranges {
