@@ -268,12 +268,20 @@ impl App {
         self.load(Some(path));
     }
 
-    /// Shows the chapter at `path` (or an empty page) at its start.
+    /// Shows the chapter at `path` (or an empty page) at its start. A file
+    /// that exists but can't be read opens empty and is never saved over.
     fn load(&mut self, path: Option<PathBuf>) {
         self.release();
-        let (title, doc, path) = read(path);
-        self.saved = chapter::to_markdown(&doc);
-        (self.title, self.doc, self.path) = (title, doc, path);
+        // Absolute, so the list finds the book of a relative command-line path.
+        let path = path.map(|p| std::path::absolute(&p).unwrap_or(p));
+        self.title = path.as_deref().map_or("Untitled".into(), title);
+        let (text, path) = match path.as_ref().map(std::fs::read_to_string) {
+            Some(Ok(text)) => (text, path),
+            Some(Err(e)) if e.kind() == io::ErrorKind::NotFound => (String::new(), path),
+            _ => (String::new(), None),
+        };
+        (self.doc, self.path) = (chapter::from_markdown(&text), path);
+        self.saved = chapter::to_markdown(&self.doc);
         self.layouts.replace(0..usize::MAX, 0);
         self.retitle();
         (self.scroll, self.sel, self.history) = Default::default();
@@ -1006,20 +1014,6 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
     APP.with(|a| a.try_borrow_mut().ok()?.as_mut().map(f))
 }
 
-/// The chapter named on the command line, its title and where it saves. A
-/// file that exists but can't be read opens empty and is never saved over.
-fn read(path: Option<PathBuf>) -> (String, Document, Option<PathBuf>) {
-    // Absolute, so the list finds the book of a relative command-line path.
-    let path = path.map(|p| std::path::absolute(&p).unwrap_or(p));
-    let title = path.as_deref().map_or("Untitled".into(), title);
-    let (text, path) = match path.as_ref().map(std::fs::read_to_string) {
-        Some(Ok(text)) => (text, path),
-        Some(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), path),
-        _ => (String::new(), None),
-    };
-    (title, chapter::from_markdown(&text), path)
-}
-
 /// The title in a chapter's file name.
 fn title(path: &Path) -> String {
     chapter::parse_path(path).map_or("Untitled", |c| c.1).to_owned()
@@ -1083,37 +1077,40 @@ fn main() -> Result<()> {
         let spot = kept("state.txt").ok().and_then(|s| Spot::parse(&s));
         let open = std::env::args_os().nth(1).map(PathBuf::from);
         let open = open.or_else(|| spot.as_ref().map(|s| s.path.clone()).filter(|p| p.exists()));
-        let (title, doc, path) = read(open);
-        let spot = spot.filter(|s| Some(&s.path) == path.as_ref()).map(|s| s.fit(&doc));
-        let saved = chapter::to_markdown(&doc);
         let paper = paper::parse(&kept("paper.txt").unwrap_or_default());
-        APP.set(Some(App {
+        let mut app = App {
             hwnd,
             d2d,
             rt: None,
-            doc,
+            doc: Document::from_paragraphs(vec![]),
             layouts,
-            scroll: spot.as_ref().map_or_else(Scroll::default, |s| s.scroll),
-            sel: spot.map_or_else(Selection::default, |s| Selection::at(s.caret)),
+            scroll: Scroll::default(),
+            sel: Selection::default(),
             history: History::default(),
             drag: None,
             surrogate: 0,
             mouse: (0.0, 0.0),
             clicks: (0, 0, 0, 0),
             pending: 0.0,
-            title,
+            title: String::new(),
             heading: None,
             ime: None,
             typing: None,
-            path,
-            saved,
+            path: None,
+            saved: String::new(),
             saver: Saver::default(),
             list: None,
             guide: false,
             paper,
             corner: 0.0,
             hover: false,
-        }));
+        };
+        app.load(open);
+        if let Some(s) = spot.filter(|s| Some(&s.path) == app.path.as_ref()) {
+            let s = s.fit(&app.doc);
+            (app.scroll, app.sel) = (s.scroll, Selection::at(s.caret));
+        }
+        APP.set(Some(app));
         // Sends WM_SIZE, which lays out the page.
         fill(hwnd);
         let _ = ShowWindow(hwnd, SW_SHOWDEFAULT);
