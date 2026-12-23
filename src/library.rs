@@ -107,7 +107,8 @@ pub fn swap(a: &Path, b: &Path) -> io::Result<(PathBuf, PathBuf)> {
 /// An action in the list waiting for a name typed, or for Enter.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Ask {
-    NewChapter,
+    /// In this book.
+    NewChapter(PathBuf),
     NewBook,
     Rename(PathBuf),
     Delete(PathBuf),
@@ -168,7 +169,7 @@ impl Picker {
     pub fn line(&self) -> String {
         match (&self.error, &self.ask) {
             (Some(e), _) => e.clone(),
-            (_, Some(Ask::NewChapter)) => format!("New chapter: {}", self.name),
+            (_, Some(Ask::NewChapter(_))) => format!("New chapter: {}", self.name),
             (_, Some(Ask::NewBook)) => format!("New book: {}", self.name),
             (_, Some(Ask::Rename(_))) => format!("Rename to: {}", self.name),
             (_, Some(Ask::Delete(p))) => format!(
@@ -198,11 +199,7 @@ impl Picker {
     /// moved and a chapter to open. On an error the question stays.
     pub fn answer(&mut self) -> io::Result<(Moves, Option<PathBuf>)> {
         match self.ask.clone() {
-            Some(Ask::NewChapter) => {
-                let book =
-                    self.book.as_deref().ok_or_else(|| io::Error::other("Make a book first"))?;
-                Ok((Vec::new(), Some(new_chapter(book, &self.name)?)))
-            }
+            Some(Ask::NewChapter(b)) => Ok((Vec::new(), Some(new_chapter(&b, &self.name)?))),
             Some(Ask::NewBook) => {
                 let book = new_book(&self.library, &self.name)?;
                 *self = Self::new(std::mem::take(&mut self.library), Some(book), None);

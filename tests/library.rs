@@ -86,7 +86,7 @@ fn new_chapter_comes_after_the_last() {
     let lib = library("new-chapter");
     let ashes = lib.join("Ashes");
     let mut p = Picker::new(lib.clone(), Some(ashes.clone()), None);
-    p.ask(Ask::NewChapter);
+    p.ask(Ask::NewChapter(ashes.clone()));
     p.name = "  Ash  ".into();
     assert_eq!(p.line(), "New chapter:   Ash  ");
     assert_eq!(p.answer().unwrap(), (vec![], Some(ashes.join("011 Ash.md"))));
@@ -96,11 +96,7 @@ fn new_chapter_comes_after_the_last() {
         p.name = bad.into();
         assert!(p.answer().is_err(), "{bad:?}");
     }
-    assert_eq!(p.ask, Some(Ask::NewChapter));
-    let mut none = Picker::new(lib.clone(), None, None);
-    none.ask(Ask::NewChapter);
-    none.name = "Ash".into();
-    assert!(none.answer().is_err());
+    assert_eq!(p.ask, Some(Ask::NewChapter(ashes)));
 }
 
 #[test]

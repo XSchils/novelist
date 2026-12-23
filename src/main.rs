@@ -172,7 +172,7 @@ impl App {
             (VK_ESCAPE, _) | (VK_O, true) => self.list = None,
             _ if list.ask.is_some() => return false,
             (VK_N, true) if shift => list.ask(Ask::NewBook),
-            (VK_N, true) if list.book.is_some() => list.ask(Ask::NewChapter),
+            (VK_N, true) => _ = list.book.clone().map(|b| list.ask(Ask::NewChapter(b))),
             (VK_F2, _) => _ = list.chapter().map(|p| list.ask(Ask::Rename(p))),
             (VK_DELETE, _) => _ = list.chapter().map(|p| list.ask(Ask::Delete(p))),
             (VK_UP, true) => self.act(|l| l.shift(-1).map(|m| (m, None))),
