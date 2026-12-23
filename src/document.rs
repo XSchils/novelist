@@ -200,30 +200,14 @@ impl Document {
         let mut pos = at;
         for (i, line) in text.split('\n').enumerate() {
             if i > 0 {
-                pos = self.split(pos);
+                let tail = self.paras[pos.para].split_off(pos.offset);
+                pos = Pos::new(pos.para + 1, 0);
+                self.paras.insert(pos.para, tail);
             }
             self.paras[pos.para].insert(pos.offset, line, style);
             pos.offset += line.len();
         }
         pos
-    }
-
-    /// Splits a paragraph at `at` (Enter). Returns the start of the new paragraph.
-    pub fn split(&mut self, at: Pos) -> Pos {
-        let tail = self.paras[at.para].split_off(at.offset);
-        self.paras.insert(at.para + 1, tail);
-        Pos::new(at.para + 1, 0)
-    }
-
-    /// Joins paragraph `para + 1` onto `para`. A scene break on either side is
-    /// dropped instead, since it holds no text.
-    pub fn merge(&mut self, para: usize) {
-        let next = self.paras.remove(para + 1);
-        let cur = &mut self.paras[para];
-        match cur.kind {
-            Kind::SceneBreak => *cur = next,
-            Kind::Normal => cur.append(next),
-        }
     }
 
     /// Puts a scene break at `at` (Ctrl+Shift+D), splitting its paragraph, and
@@ -237,6 +221,7 @@ impl Document {
     }
 
     /// Deletes `start..end`, merging the end paragraph into the start one.
+    /// A scene break at either end is dropped, since it holds no text.
     pub fn delete(&mut self, start: Pos, end: Pos) {
         self.check(start, end);
         if start.para == end.para {
@@ -244,8 +229,12 @@ impl Document {
         }
         self.paras[end.para].remove(0..end.offset);
         self.paras[start.para].split_off(start.offset);
-        self.paras.drain(start.para + 1..end.para);
-        self.merge(start.para);
+        let last = self.paras.drain(start.para + 1..=end.para).next_back().unwrap();
+        let cur = &mut self.paras[start.para];
+        match cur.kind {
+            Kind::SceneBreak => *cur = last,
+            Kind::Normal => cur.append(last),
+        }
     }
 
     /// Each paragraph of `start..end` with the byte range of it inside.
