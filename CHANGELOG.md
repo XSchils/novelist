@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Ctrl+1 to 4 change the page's colour to cream, manuscript, newsprint or white, and the app remembers the choice (#60).
+
+### Changed
+
+- The page is cream instead of near-white, which is easier on the eyes; Ctrl+4 brings the old one back (#60).
+
 ## [1.1.0] - 2026-12-23
 
 ### Added
