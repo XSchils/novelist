@@ -827,6 +827,16 @@ impl App {
             let snap = |v: f32| (v * px).round() / px;
             let x = self.column_x();
             let at = |y| Vector2 { x: snap(x), y: snap(y) };
+            let fill = |[l, t, r, b]: [f32; 4], brush: &ID2D1SolidColorBrush| {
+                let rc =
+                    D2D_RECT_F { left: snap(l), top: snap(t), right: snap(r), bottom: snap(b) };
+                rt.FillRectangle(&rc, brush);
+            };
+            // The caret on a line at `y`: from the ascent to the descent, two device pixels wide.
+            let bar = |x, y| {
+                let (left, top) = (snap(x), snap(y + LINE * 0.8 - FONT_SIZE * 0.95));
+                fill([left, top, left + 2.0 / px, top + FONT_SIZE * 1.2], &brush);
+            };
             // Include paragraphs reaching into the top margin.
             let (mut i, mut y) = self.walk_back(0.0);
             rt.BeginDraw();
@@ -839,11 +849,8 @@ impl App {
                 y += th + LINE;
                 let (query, qw) = self.layouts.line(&list.line(), false)?;
                 rt.DrawTextLayout(at(y), &query, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
-                let (left, top) = (snap(x + qw), snap(y + LINE * 0.8 - FONT_SIZE * 0.95));
-                let bar =
-                    D2D_RECT_F { left, top, right: left + 2.0 / px, bottom: top + FONT_SIZE * 1.2 };
                 if list.error.is_none() && !matches!(list.ask, Some(Ask::Delete(_))) {
-                    rt.FillRectangle(&bar, &brush);
+                    bar(x + qw, y);
                 }
                 y += 2.0 * LINE;
                 let rows = (((h - MARGIN - y) / LINE) as usize).max(1);
@@ -851,14 +858,10 @@ impl App {
                     list.shown().iter().enumerate().skip(list.index / rows * rows).take(rows)
                 {
                     if k == list.index {
-                        let (l, r) = (x - LINE / 2.0, x + self.layouts.width() + LINE / 2.0);
-                        let rc = D2D_RECT_F {
-                            left: snap(l),
-                            top: snap(y),
-                            right: snap(r),
-                            bottom: snap(y + LINE),
-                        };
-                        rt.FillRectangle(&rc, &mark);
+                        fill(
+                            [x - LINE / 2.0, y, x + self.layouts.width() + LINE / 2.0, y + LINE],
+                            &mark,
+                        );
                     }
                     let (l, _) = self.layouts.line(&e.label, matches!(e.item, Item::Book(_)))?;
                     rt.DrawTextLayout(at(y), &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
@@ -872,31 +875,12 @@ impl App {
                 y += self.head(i);
                 let (l, height) = self.layouts.get(&self.doc, i).clone();
                 for [l, t, r, b] in highlight(&self.doc, &mut self.layouts, i, self.sel.range()) {
-                    rt.FillRectangle(
-                        &D2D_RECT_F {
-                            left: snap(x + l),
-                            top: snap(y + t),
-                            right: snap(x + r),
-                            bottom: snap(y + b),
-                        },
-                        &mark,
-                    );
+                    fill([x + l, y + t, x + r, y + b], &mark);
                 }
                 rt.DrawTextLayout(at(y), &l, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                 if i == self.sel.caret.pos.para {
                     let (cx, cy) = self.sel.caret.point(&self.doc, &mut self.layouts);
-                    // From the ascent to the descent, two device pixels wide.
-                    let top = snap(y + cy + LINE * 0.8 - FONT_SIZE * 0.95);
-                    let left = snap(x + cx);
-                    rt.FillRectangle(
-                        &D2D_RECT_F {
-                            left,
-                            top,
-                            right: left + 2.0 / px,
-                            bottom: top + FONT_SIZE * 1.2,
-                        },
-                        &brush,
-                    );
+                    bar(x + cx, y + cy);
                 }
                 y += height + GAP;
                 i += 1;
