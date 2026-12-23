@@ -296,14 +296,8 @@ impl App {
             return;
         }
         let mut lines = 3u32;
-        unsafe {
-            let _ = SystemParametersInfoW(
-                SPI_GETWHEELSCROLLLINES,
-                0,
-                Some(&mut lines as *mut u32 as _),
-                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-            );
-        }
+        let out = Some(&raw mut lines as _);
+        _ = unsafe { SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, out, Default::default()) };
         // WHEEL_PAGESCROLL (u32::MAX): one screen per notch.
         let step =
             if lines == u32::MAX { self.view().1 - 2.0 * MARGIN } else { lines as f32 * LINE };
