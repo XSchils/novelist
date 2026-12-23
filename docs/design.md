@@ -213,8 +213,8 @@ edit's p99 passes one frame or memory passes the limits below. Without
 Direct2D loaded those memory limits are loose, so they catch big leaks
 (say a chapter copy per undo step) rather than small growth. Idle CPU and
 cold start need the window, so they are measured by hand.
-`release.yml` runs the same exe size and benchmark checks before it
-publishes a release.
+`release.yml` doesn't repeat these checks, so tag only commits on `main`,
+which have passed them.
 
 Measured for v1.0.0 (release build, full-screen window at 120 dpi, a
 10k-word chapter open):
