@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
 ### Added
 
 - Ctrl+1 to 4 change the page's colour to cream, manuscript, newsprint or white, and the app remembers the choice (#60).
@@ -64,6 +66,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Replaced the Python/PySide6 app with a Rust app that opens an empty window (#1).
 
-[Unreleased]: https://github.com/XSchils/novelist/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/XSchils/novelist/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/XSchils/novelist/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/XSchils/novelist/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/XSchils/novelist/releases/tag/v1.0.0
