@@ -1,7 +1,8 @@
 use novelist::caret::{Caret, Move, Selection, Unit, around, highlight};
-use novelist::document::{Document, Paragraph, Pos};
+use novelist::document::{Document, Paragraph, Pos, Style};
 use novelist::layout::{LINE, Layouts};
 
+const BOLD: Style = Style { bold: true, italic: false };
 const LONG: &str =
     "The quick brown fox jumps over the lazy dog and keeps on running far away from home.";
 
@@ -145,10 +146,8 @@ fn typing_replaces_the_selection_and_refreshes_layouts() {
 
 #[test]
 fn typing_takes_the_style_before_it() {
-    use novelist::document::Style;
-    let bold = Style { bold: true, italic: false };
     let mut p = Paragraph::default();
-    p.push("ab", bold);
+    p.push("ab", BOLD);
     p.push("cd", Style::default());
     let mut doc = Document::from_paragraphs(vec![p]);
     let mut s = Selection::at(Caret::at(Pos::new(0, 2)));
@@ -157,21 +156,19 @@ fn typing_takes_the_style_before_it() {
     s.replace("Y", &mut doc);
     let p = &doc.paragraphs()[0];
     assert_eq!(p.text(), "YabXcd");
-    assert_eq!(p.style_at(4), bold);
+    assert_eq!(p.style_at(4), BOLD);
     assert_eq!(p.style_at(5), Style::default());
-    assert_eq!(p.spans().next(), Some((0..4, bold)));
+    assert_eq!(p.spans().next(), Some((0..4, BOLD)));
 }
 
 #[test]
 fn replace_as_types_in_the_given_style() {
-    use novelist::document::Style;
-    let bold = Style { bold: true, italic: false };
     let mut doc = Document::from_paragraphs(vec![Paragraph::new("ab")]);
     let mut s = Selection::at(Caret::at(Pos::new(0, 1)));
     assert_eq!(s.style(&doc), Style::default());
-    s.replace_as("X", bold, &mut doc);
-    assert_eq!(s.style(&doc), bold);
+    s.replace_as("X", BOLD, &mut doc);
+    assert_eq!(s.style(&doc), BOLD);
     s.replace("Y", &mut doc);
     assert_eq!(doc.paragraphs()[0].text(), "aXYb");
-    assert_eq!(doc.paragraphs()[0].style_at(3), bold);
+    assert_eq!(doc.paragraphs()[0].style_at(3), BOLD);
 }
