@@ -250,10 +250,9 @@ impl Document {
         let next = self.paras.remove(para + 1);
         let cur = &mut self.paras[para];
         let offset = cur.text.len();
-        match (cur.kind, next.kind) {
-            (Kind::SceneBreak, _) => *cur = next,
-            (_, Kind::SceneBreak) => {}
-            _ => cur.append(next),
+        match cur.kind {
+            Kind::SceneBreak => *cur = next,
+            Kind::Normal => cur.append(next),
         }
         Pos::new(para, offset)
     }

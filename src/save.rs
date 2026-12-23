@@ -12,8 +12,7 @@ const RETRY: Duration = Duration::from_secs(1);
 
 /// Writes `text` to `path.tmp`, flushes it to disk, then renames it over `path`.
 pub fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
+    let tmp = path.with_added_extension("tmp");
     let mut f = std::fs::File::create(&tmp)?;
     f.write_all(text.as_bytes())?;
     f.sync_all()?;

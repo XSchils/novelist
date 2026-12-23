@@ -152,11 +152,8 @@ impl Picker {
     /// Lists `book`, with the chapter at `current` highlighted.
     pub fn new(library: PathBuf, book: Option<PathBuf>, current: Option<&Path>) -> Self {
         let entries = entries(&library, book.as_deref());
-        let index = entries
-            .iter()
-            .position(|e| current.is_some_and(|c| e.item == Item::Chapter(c.to_owned())))
-            .unwrap_or(0);
-        Self { library, book, entries, index, ..Self::default() }
+        let index = current.and_then(|c| entries.iter().position(|e| e.item.chapter() == Some(c)));
+        Self { library, book, entries, index: index.unwrap_or(0), ..Self::default() }
     }
 
     pub fn book_name(&self) -> String {

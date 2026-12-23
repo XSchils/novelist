@@ -184,8 +184,8 @@ impl App {
             (VK_N, true) if list.book.is_some() => list.ask(Ask::NewChapter),
             (VK_F2, _) => _ = list.chapter().map(|p| list.ask(Ask::Rename(p))),
             (VK_DELETE, _) => _ = list.chapter().map(|p| list.ask(Ask::Delete(p))),
-            (VK_UP, true) => return self.act(|l| l.shift(-1).map(|m| (m, None))),
-            (VK_DOWN, true) => return self.act(|l| l.shift(1).map(|m| (m, None))),
+            (VK_UP, true) => self.act(|l| l.shift(-1).map(|m| (m, None))),
+            (VK_DOWN, true) => self.act(|l| l.shift(1).map(|m| (m, None))),
             (VK_UP, _) => list.step(-1),
             (VK_DOWN, _) => list.step(1),
             (VK_PRIOR, _) => list.step(-page),
@@ -208,10 +208,7 @@ impl App {
         let asking = list.ask.is_some();
         let mut s = if asking { list.name.clone() } else { list.query.clone() };
         match text {
-            "\r" if asking => {
-                self.act(Picker::answer);
-                return;
-            }
+            "\r" if asking => return self.act(Picker::answer),
             "\r" => {
                 if let Some(path) = list.choose() {
                     self.list = None;
@@ -234,9 +231,9 @@ impl App {
 
     /// Does an action on the list's files, then opens the chapter it made or
     /// shows why it failed.
-    fn act(&mut self, f: impl FnOnce(&mut Picker) -> io::Result<(Moves, Option<PathBuf>)>) -> bool {
+    fn act(&mut self, f: impl FnOnce(&mut Picker) -> io::Result<(Moves, Option<PathBuf>)>) {
         self.flush();
-        let Some(list) = &mut self.list else { return false };
+        let Some(list) = &mut self.list else { return };
         let done = f(list);
         if let Ok((moves, _)) = &done {
             self.follow(moves);
@@ -256,7 +253,6 @@ impl App {
             Err(e) => self.list.as_mut().unwrap().error = Some(e.to_string()),
         }
         self.invalidate();
-        true
     }
 
     /// Saves now and waits for every queued save, so none lands on a file
@@ -1114,15 +1110,7 @@ fn fill(hwnd: HWND) {
         let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         if GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
             let r = mi.rcMonitor;
-            let _ = SetWindowPos(
-                hwnd,
-                None,
-                r.left,
-                r.top,
-                r.right - r.left,
-                r.bottom - r.top,
-                SWP_NOZORDER | SWP_NOACTIVATE,
-            );
+            let _ = MoveWindow(hwnd, r.left, r.top, r.right - r.left, r.bottom - r.top, true);
         }
     }
 }
@@ -1169,35 +1157,33 @@ fn main() -> Result<()> {
         let spot = spot.filter(|s| Some(&s.path) == path.as_ref()).map(|s| s.fit(&doc));
         let saved = chapter::to_markdown(&doc);
         let paper = paper::parse(&std::fs::read_to_string(paper_file()).unwrap_or_default());
-        APP.with(|a| {
-            *a.borrow_mut() = Some(App {
-                hwnd,
-                d2d,
-                rt: None,
-                doc,
-                layouts,
-                scroll: spot.as_ref().map_or_else(Scroll::default, |s| s.scroll),
-                sel: spot.map_or_else(Selection::default, |s| Selection::at(s.caret)),
-                history: History::default(),
-                drag: None,
-                surrogate: 0,
-                mouse: (0.0, 0.0),
-                clicks: (0, 0, 0, 0),
-                pending: 0.0,
-                title,
-                heading: None,
-                ime: None,
-                typing: None,
-                path,
-                saved,
-                saver: Saver::default(),
-                list: None,
-                guide: false,
-                paper,
-                corner: 0.0,
-                hover: false,
-            })
-        });
+        APP.set(Some(App {
+            hwnd,
+            d2d,
+            rt: None,
+            doc,
+            layouts,
+            scroll: spot.as_ref().map_or_else(Scroll::default, |s| s.scroll),
+            sel: spot.map_or_else(Selection::default, |s| Selection::at(s.caret)),
+            history: History::default(),
+            drag: None,
+            surrogate: 0,
+            mouse: (0.0, 0.0),
+            clicks: (0, 0, 0, 0),
+            pending: 0.0,
+            title,
+            heading: None,
+            ime: None,
+            typing: None,
+            path,
+            saved,
+            saver: Saver::default(),
+            list: None,
+            guide: false,
+            paper,
+            corner: 0.0,
+            hover: false,
+        }));
         // Sends WM_SIZE, which lays out the page.
         fill(hwnd);
         let _ = ShowWindow(hwnd, SW_SHOWDEFAULT);
@@ -1207,7 +1193,7 @@ fn main() -> Result<()> {
             DispatchMessageW(&msg);
         }
         // Dropping the saver waits for the last save to be written.
-        APP.with(|a| a.borrow_mut().take());
+        APP.take();
     }
     Ok(())
 }
