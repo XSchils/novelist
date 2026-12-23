@@ -30,7 +30,7 @@ impl Ed {
     fn ty(&mut self, text: &str, group: Option<Group>, ms: u64) {
         self.t += Duration::from_millis(ms);
         self.h.change(&mut self.doc, &mut self.l, &mut self.sel, group, self.t, |d, s| {
-            s.replace(text, d)
+            s.replace(text, None, d)
         });
     }
 

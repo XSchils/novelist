@@ -191,21 +191,17 @@ impl Selection {
         }
     }
 
-    /// Typing: replaces the selection with `text` (where `\n` splits the
-    /// paragraph) in the style before it, leaving the caret after it.
-    /// Its layouts are left stale: `History::change` drops them.
-    pub fn replace(&mut self, text: &str, doc: &mut Document) {
-        self.replace_as(text, self.style(doc), doc);
-    }
-
     /// The style typing takes here: that of the text before the selection.
     pub fn style(&self, doc: &Document) -> Style {
         let s = self.range().0;
         doc.paragraphs()[s.para].style_at(s.offset)
     }
 
-    /// `replace` with the text in `style`.
-    pub fn replace_as(&mut self, text: &str, style: Style, doc: &mut Document) {
+    /// Typing: replaces the selection with `text` (where `\n` splits the
+    /// paragraph) in `style`, or else the style before it, leaving the caret after it.
+    /// Its layouts are left stale: `History::change` drops them.
+    pub fn replace(&mut self, text: &str, style: Option<Style>, doc: &mut Document) {
+        let style = style.unwrap_or(self.style(doc));
         let (s, e) = self.range();
         doc.delete(s, e);
         let end = doc.insert(s, text, style);

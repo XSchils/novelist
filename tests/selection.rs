@@ -128,7 +128,7 @@ fn typing_replaces_the_selection_and_refreshes_layouts() {
     let mut s = Selection { anchor: Pos::new(0, 4), caret: Caret::at(Pos::new(2, 6)) };
     let now = std::time::Instant::now();
     let mut h = novelist::history::History::default();
-    h.change(&mut doc, &mut l, &mut s, None, now, |d, s| s.replace("slow\nfast ", d));
+    h.change(&mut doc, &mut l, &mut s, None, now, |d, s| s.replace("slow\nfast ", None, d));
     assert_eq!(texts(&doc), ["The slow", "fast one, here."]);
     assert_eq!(s, Selection::at(Caret::at(Pos::new(1, 5))));
     let mut fresh = Layouts::new().unwrap();
@@ -138,9 +138,9 @@ fn typing_replaces_the_selection_and_refreshes_layouts() {
     }
     assert_eq!(l.get(&doc, 0).1, LINE);
     // An empty selection just inserts; empty text with a selection deletes.
-    s.replace("!", &mut doc);
+    s.replace("!", None, &mut doc);
     s.anchor = Pos::new(0, 0);
-    s.replace("", &mut doc);
+    s.replace("", None, &mut doc);
     assert_eq!(texts(&doc), ["one, here."]);
 }
 
@@ -151,9 +151,9 @@ fn typing_takes_the_style_before_it() {
     p.push("cd", Style::default());
     let mut doc = Document::from_paragraphs(vec![p]);
     let mut s = Selection::at(Caret::at(Pos::new(0, 2)));
-    s.replace("X", &mut doc);
+    s.replace("X", None, &mut doc);
     s = Selection::at(Caret::at(Pos::new(0, 0)));
-    s.replace("Y", &mut doc);
+    s.replace("Y", None, &mut doc);
     let p = &doc.paragraphs()[0];
     assert_eq!(p.text(), "YabXcd");
     assert_eq!(p.style_at(4), BOLD);
@@ -162,13 +162,13 @@ fn typing_takes_the_style_before_it() {
 }
 
 #[test]
-fn replace_as_types_in_the_given_style() {
+fn replace_types_in_the_given_style() {
     let mut doc = Document::from_paragraphs(vec![Paragraph::new("ab")]);
     let mut s = Selection::at(Caret::at(Pos::new(0, 1)));
     assert_eq!(s.style(&doc), Style::default());
-    s.replace_as("X", BOLD, &mut doc);
+    s.replace("X", Some(BOLD), &mut doc);
     assert_eq!(s.style(&doc), BOLD);
-    s.replace("Y", &mut doc);
+    s.replace("Y", None, &mut doc);
     assert_eq!(doc.paragraphs()[0].text(), "aXYb");
     assert_eq!(doc.paragraphs()[0].style_at(3), BOLD);
 }

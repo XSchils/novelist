@@ -87,7 +87,8 @@ fn keystrokes_stay_inside_the_budgets() {
             }
             _ => ("e", Some(Group::Typing)),
         };
-        history.change(&mut doc, &mut layouts, &mut sel, group, now, |d, s| s.replace(text, d));
+        history
+            .change(&mut doc, &mut layouts, &mut sel, group, now, |d, s| s.replace(text, None, d));
         // Lay out a screenful from the caret's paragraph and place the
         // caret, as the next paint does.
         let (mut i, mut y) = (sel.caret.pos.para, 0.0);

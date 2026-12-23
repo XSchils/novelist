@@ -384,7 +384,7 @@ impl App {
             (VK_B, true) => self.format(Format::Bold),
             (VK_I, true) => self.format(Format::Italic),
             (VK_D, true) if shift => self.change(None, |doc, sel| {
-                sel.replace("", doc);
+                sel.replace("", None, doc);
                 *sel = Selection::at(Caret::at(doc.insert_scene_break(sel.caret.pos)));
             }),
             (VK_A, true) => {
@@ -540,10 +540,7 @@ impl App {
     /// Replaces the selection with `text` as an undo step that may join `group`.
     fn edit(&mut self, text: &str, group: Option<Group>) {
         let typing = self.typing();
-        self.change(group, |doc, sel| {
-            let style = typing.unwrap_or(sel.style(doc));
-            sel.replace_as(text, style, doc);
-        });
+        self.change(group, |doc, sel| sel.replace(text, typing, doc));
     }
 
     /// Runs `edit` as an undo step that may join `group` (see `History::change`).
