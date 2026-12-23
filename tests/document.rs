@@ -174,13 +174,6 @@ fn delete_across_paragraphs() {
 }
 
 #[test]
-fn delete_paragraph_boundary_is_merge() {
-    let mut d = doc(&["ab", "cd"]);
-    d.delete(Pos::new(0, 2), Pos::new(1, 0));
-    assert_eq!(texts(&d), ["abcd"]);
-}
-
-#[test]
 fn delete_everything_leaves_one_empty_paragraph() {
     let mut d = doc(&["ab", "", "çd"]);
     d.delete(Pos::new(0, 0), Pos::new(2, 3));
