@@ -49,14 +49,9 @@ fn paragraph(p: &Paragraph) -> String {
 /// three or more `*` (spaces allowed) is a scene break, and an unescaped run
 /// of `*` toggles italic (1), bold (2) or both (3+).
 pub fn from_markdown(s: &str) -> Document {
-    let mut blocks = vec![Vec::new()];
-    for line in s.trim_start_matches('\u{feff}').lines() {
-        match line.trim().is_empty() {
-            true => blocks.push(Vec::new()),
-            false => blocks.last_mut().unwrap().push(line),
-        }
-    }
-    let paras = blocks.iter().filter(|b| !b.is_empty()).map(|b| {
+    let lines: Vec<_> = s.trim_start_matches('\u{feff}').lines().collect();
+    let blocks = lines.split(|l| l.trim().is_empty()).filter(|b| !b.is_empty());
+    let paras = blocks.map(|b| {
         let text = b.join(" ");
         let stars = text.chars().filter(|c| !c.is_whitespace());
         match stars.clone().all(|c| c == '*') && stars.count() >= 3 {
