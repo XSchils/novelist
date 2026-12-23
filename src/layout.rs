@@ -92,40 +92,35 @@ impl Layouts {
     /// Paragraph `i`'s layout and height.
     pub fn get(&mut self, doc: &Document, i: usize) -> &(IDWriteTextLayout, f32) {
         self.cache.resize(doc.paragraphs().len(), None);
-        let (dw, format, width) = (&self.dw, &self.format, self.width);
-        self.cache[i].get_or_insert_with(|| {
-            build(dw, format, width, &doc.paragraphs()[i]).expect("DirectWrite layout")
-        })
+        if self.cache[i].is_none() {
+            self.cache[i] = Some(self.build(&doc.paragraphs()[i]).expect("DirectWrite layout"));
+        }
+        self.cache[i].as_ref().unwrap()
     }
-}
 
-fn build(
-    dw: &IDWriteFactory,
-    format: &IDWriteTextFormat,
-    width: f32,
-    p: &Paragraph,
-) -> Result<(IDWriteTextLayout, f32)> {
-    let scene = p.kind() == Kind::SceneBreak;
-    let text: Vec<u16> = if scene { "* * *" } else { p.text() }.encode_utf16().collect();
-    unsafe {
-        let l = dw.CreateTextLayout(&text, format, width, f32::MAX)?;
-        if scene {
-            l.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
-        }
-        // Runs are in bytes; DirectWrite ranges are in UTF-16 units.
-        let mut start = 0;
-        for (r, style) in p.spans() {
-            let length = p.text()[r].encode_utf16().count() as u32;
-            let range = DWRITE_TEXT_RANGE { startPosition: start, length };
-            if style.bold {
-                l.SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, range)?;
+    fn build(&self, p: &Paragraph) -> Result<(IDWriteTextLayout, f32)> {
+        let scene = p.kind() == Kind::SceneBreak;
+        let text: Vec<u16> = if scene { "* * *" } else { p.text() }.encode_utf16().collect();
+        unsafe {
+            let l = self.dw.CreateTextLayout(&text, &self.format, self.width, f32::MAX)?;
+            if scene {
+                l.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
             }
-            if style.italic {
-                l.SetFontStyle(DWRITE_FONT_STYLE_ITALIC, range)?;
+            // Runs are in bytes; DirectWrite ranges are in UTF-16 units.
+            let mut start = 0;
+            for (r, style) in p.spans() {
+                let length = p.text()[r].encode_utf16().count() as u32;
+                let range = DWRITE_TEXT_RANGE { startPosition: start, length };
+                if style.bold {
+                    l.SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, range)?;
+                }
+                if style.italic {
+                    l.SetFontStyle(DWRITE_FONT_STYLE_ITALIC, range)?;
+                }
+                start += length;
             }
-            start += length;
+            measured(l)
         }
-        measured(l)
     }
 }
 
