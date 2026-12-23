@@ -1,7 +1,7 @@
 //! The chapter list: a book's chapters in order, then the library's other
 //! books, filtered by what is typed.
 
-use crate::chapter::parse_path;
+use crate::chapter::{parse_path, title};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -32,7 +32,7 @@ fn chapters(book: &Path) -> Vec<(usize, PathBuf)> {
 /// folder in `library` by name.
 pub fn entries(library: &Path, book: Option<&Path>) -> Vec<Entry> {
     let chapters = book.into_iter().flat_map(chapters).map(|(n, p)| Entry {
-        label: format!("{n}  {}", parse_path(&p).map_or("", |c| c.1)),
+        label: format!("{n}  {}", title(&p)),
         path: p,
         book: false,
     });
@@ -167,10 +167,9 @@ impl Picker {
             (_, Some(Ask::NewChapter(_))) => format!("New chapter: {}", self.name),
             (_, Some(Ask::NewBook)) => format!("New book: {}", self.name),
             (_, Some(Ask::Rename(_))) => format!("Rename to: {}", self.name),
-            (_, Some(Ask::Delete(p))) => format!(
-                "Delete {}? Enter deletes it, Esc keeps it.",
-                parse_path(p).map_or("", |c| c.1)
-            ),
+            (_, Some(Ask::Delete(p))) => {
+                format!("Delete {}? Enter deletes it, Esc keeps it.", title(p))
+            }
             (_, None) => self.query.clone(),
         }
     }
@@ -184,7 +183,7 @@ impl Picker {
     /// to go ahead.
     pub fn ask(&mut self, ask: Ask) {
         self.name = match &ask {
-            Ask::Rename(p) => parse_path(p).map_or("", |c| c.1).to_owned(),
+            Ask::Rename(p) => title(p).to_owned(),
             _ => String::new(),
         };
         self.ask = Some(ask);

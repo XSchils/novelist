@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Instant;
 
 use novelist::caret::{Caret, Move, Selection, Unit, around, highlight};
@@ -248,7 +248,7 @@ impl App {
     fn follow(&mut self, moves: &Moves) {
         match moves.iter().find(|(from, _)| self.path.as_ref() == Some(from)) {
             Some((_, Some(to))) => {
-                (self.title, self.path) = (title(to), Some(to.clone()));
+                (self.title, self.path) = (chapter::title(to).into(), Some(to.clone()));
                 self.retitle();
             }
             Some((_, None)) => self.load(None),
@@ -272,7 +272,7 @@ impl App {
         self.release();
         // Absolute, so the list finds the book of a relative command-line path.
         let path = path.map(|p| std::path::absolute(&p).unwrap_or(p));
-        self.title = path.as_deref().map_or("Untitled".into(), title);
+        self.title = path.as_deref().map_or("Untitled", chapter::title).into();
         let (text, path) = match path.as_ref().map(std::fs::read_to_string) {
             Some(Ok(text)) => (text, path),
             Some(Err(e)) if e.kind() == io::ErrorKind::NotFound => (String::new(), path),
@@ -1010,11 +1010,6 @@ thread_local!(static APP: RefCell<Option<App>> = const { RefCell::new(None) });
 /// Runs `f` on the app, or returns `None` before it exists or on re-entry.
 fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
     APP.with(|a| a.try_borrow_mut().ok()?.as_mut().map(f))
-}
-
-/// The title in a chapter's file name.
-fn title(path: &Path) -> String {
-    chapter::parse_path(path).map_or("Untitled", |c| c.1).to_owned()
 }
 
 /// `%APPDATA%\\Novelist`, where the app keeps everything.

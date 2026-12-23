@@ -12,6 +12,11 @@ pub fn parse_path(p: &Path) -> Option<(usize, &str)> {
     Some((order, title))
 }
 
+/// The title in a chapter's file name.
+pub fn title(p: &Path) -> &str {
+    parse_path(p).map_or("Untitled", |c| c.1)
+}
+
 pub fn to_markdown(doc: &Document) -> String {
     doc.paragraphs()
         .iter()
