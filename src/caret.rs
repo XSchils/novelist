@@ -323,11 +323,8 @@ fn word_right(doc: &Document, p: Pos) -> Pos {
     let Some(c) = text[p.offset..].chars().next() else {
         return right(doc, p);
     };
-    let skip = |from: usize, f: &dyn Fn(char) -> bool| {
-        text[from..].find(|ch| !f(ch)).map_or(text.len(), |k| from + k)
-    };
-    let word_end = skip(p.offset, &|ch| class(ch) == class(c));
-    Pos::new(p.para, skip(word_end, &char::is_whitespace))
+    let rest = text[p.offset..].trim_start_matches(|ch| class(ch) == class(c)).trim_start();
+    Pos::new(p.para, text.len() - rest.len())
 }
 
 /// To the start of this or the previous word, or the paragraph's start.
