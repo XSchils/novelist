@@ -149,8 +149,9 @@ needs a reason tied to goal 1.
   A drag in the top or bottom margin autoscrolls. Typing replaces the
   selection and takes the style of the text before it. An edit drops only
   the layouts of the paragraphs it touched.
-- **Undo** keeps, per step, only the paragraphs the edit touched (before
-  and after) plus the selection on both sides, not a copy of the chapter,
+- **Undo** keeps, per step, only the paragraphs the edit touched, as they
+  were on the side the document isn't showing, plus the selection on both
+  sides, not a copy of the chapter,
   so history stays small. Typing, and Backspace/Delete from a caret, each
   group into one step until a pause of 1 s, a caret move or Enter. Undo
   restores the selection from before the step; for a grouped deletion

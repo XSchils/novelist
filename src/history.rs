@@ -22,9 +22,9 @@ pub enum Group {
 struct Step {
     /// The first paragraph it touched.
     at: usize,
-    /// The paragraphs `at..` held before it, and hold after it.
+    /// The paragraphs `at..` held before it, and how many replaced them.
     before: Vec<Paragraph>,
-    after: Vec<Paragraph>,
+    after: usize,
     sel_before: Selection,
     sel_after: Selection,
 }
@@ -33,10 +33,10 @@ impl Step {
     /// Puts `before` back in the document and swaps the two sides, so the
     /// same call undoes and redoes. Returns the selection to restore.
     fn flip(&mut self, doc: &mut Document, layouts: &mut Layouts) -> Selection {
-        let old = self.at..self.at + self.after.len();
+        let old = self.at..self.at + self.after;
         layouts.replace(old.clone(), self.before.len());
-        let gone = doc.splice(old, self.before.clone());
-        self.after = std::mem::replace(&mut self.before, gone);
+        self.after = self.before.len();
+        self.before = doc.splice(old, std::mem::take(&mut self.before));
         std::mem::swap(&mut self.sel_before, &mut self.sel_after);
         self.sel_after
     }
@@ -44,8 +44,8 @@ impl Step {
     /// Folds `next` into this step if it only touched paragraphs this one produced.
     fn absorb(&mut self, next: Step) -> Option<Step> {
         let range = next.at.checked_sub(self.at).map(|i| i..i + next.before.len());
-        let Some(r) = range.filter(|r| r.end <= self.after.len()) else { return Some(next) };
-        self.after.splice(r, next.after);
+        let Some(r) = range.filter(|r| r.end <= self.after) else { return Some(next) };
+        self.after = self.after - r.len() + next.after;
         self.sel_after = next.sel_after;
         None
     }
@@ -82,12 +82,13 @@ impl History {
         let (s, e) = sel.range();
         let before = doc.paragraphs()[s.para..=e.para].to_vec();
         edit(doc, sel);
-        let after = doc.paragraphs()[s.para..=sel.range().1.para].to_vec();
+        let after = &doc.paragraphs()[s.para..=sel.range().1.para];
         // Say Backspace at the document's start: nothing to undo.
         if after == before {
             return;
         }
-        layouts.replace(s.para..e.para + 1, after.len());
+        let after = after.len();
+        layouts.replace(s.para..e.para + 1, after);
         let step = Step { at: s.para, before, after, sel_before, sel_after: *sel };
         let joins = |(g, t): (Group, Instant)| Some(g) == group && now - t < PAUSE;
         let step = match self.undo.last_mut() {
