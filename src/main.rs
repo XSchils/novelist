@@ -635,9 +635,7 @@ impl App {
         let delta = match self.caret_top() {
             None => {
                 self.scroll = Scroll { para: self.sel.caret.pos.para, offset: 0.0 };
-                let head = self.head(self.sel.caret.pos.para);
-                MARGIN + head + self.sel.caret.point(&self.doc, &mut self.layouts).1 + LINE / 2.0
-                    - h / 2.0
+                self.caret_top().unwrap_or(MARGIN) + (LINE - h) / 2.0
             }
             Some(top) if top < MARGIN => top - MARGIN,
             Some(top) if top + LINE > h - MARGIN => top + LINE - (h - MARGIN),
