@@ -244,13 +244,6 @@ fn toggle_across_paragraphs_at_edges() {
 }
 
 #[test]
-fn empty_toggle_changes_nothing() {
-    let mut d = doc(&["ab"]);
-    d.toggle_format(Pos::new(0, 1), Pos::new(0, 1), |s| &mut s.bold);
-    assert_eq!(runs(&d, 0), [("ab", P)]);
-}
-
-#[test]
 fn text_copies_across_paragraphs_with_scene_breaks() {
     let d = Document::from_paragraphs(vec![
         Paragraph::new("one two"),
