@@ -149,7 +149,7 @@ pub fn around(doc: &Document, unit: Unit, p: Pos) -> (Pos, Pos) {
         Unit::Char => return (p, p),
         Unit::Para => return (Pos::new(p.para, 0), Pos::new(p.para, text.len())),
         Unit::Word => {
-            [after, before].into_iter().flatten().find(|&c| class(c) == 1).or(after.or(before))
+            [after, before].into_iter().flatten().find(|&c| class(c) == 2).or(after.or(before))
         }
     };
     let Some(c) = c else { return (p, p) };
@@ -294,15 +294,9 @@ fn right(doc: &Document, p: Pos) -> Pos {
     }
 }
 
-/// Whitespace, word characters (with apostrophes, so "don't" is one word) or punctuation.
+/// 1 for whitespace, 2 for word characters (with apostrophes, so "don't" is one word), 0 for punctuation.
 fn class(c: char) -> u8 {
-    if c.is_whitespace() {
-        0
-    } else if c.is_alphanumeric() || c == '\'' || c == '’' {
-        1
-    } else {
-        2
-    }
+    c.is_whitespace() as u8 + 2 * (c.is_alphanumeric() || matches!(c, '\'' | '’')) as u8
 }
 
 /// To the start of the next word, or the paragraph's end.
