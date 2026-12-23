@@ -391,22 +391,21 @@ impl App {
             return;
         }
         let text = match unit {
-            _ if self.list.is_some() && (unit < 0x20 || unit == 0x7F) => {
-                String::from_utf16_lossy(&[unit])
-            }
-            0x0D => return self.edit("\n", None),
-            0x08 => return self.erase(Move::Left),
-            0x7F => return self.erase(Move::WordLeft),
             0xD800..=0xDBFF => return self.surrogate = unit,
             0xDC00..=0xDFFF => String::from_utf16_lossy(&[self.surrogate, unit]),
-            // Other control characters come from Ctrl+key shortcuts.
-            ..0x20 => return,
             _ => String::from_utf16_lossy(&[unit]),
         };
         if self.list.is_some() {
             return self.list_char(&text);
         }
-        self.edit(&text, Some(Group::Typing));
+        match &*text {
+            "\r" => self.edit("\n", None),
+            "\x08" => self.erase(Move::Left),
+            "\x7f" => self.erase(Move::WordLeft),
+            // Other control characters come from Ctrl+key shortcuts.
+            t if t < " " => {}
+            t => self.edit(t, Some(Group::Typing)),
+        }
     }
 
     /// WM_IME_COMPOSITION: types the result in, then shows what is still
