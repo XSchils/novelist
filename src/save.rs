@@ -50,10 +50,8 @@ impl Drop for Saver {
 fn run(rx: Receiver<Job>) {
     let mut jobs: Vec<Job> = Vec::new();
     loop {
-        let next = match jobs.is_empty() {
-            true => rx.recv().map_err(RecvTimeoutError::from),
-            false => rx.recv_timeout(RETRY),
-        };
+        let wait = jobs.is_empty().then_some(Duration::MAX).unwrap_or(RETRY);
+        let next = rx.recv_timeout(wait);
         let closed = next == Err(RecvTimeoutError::Disconnected);
         if let Ok(job) = next {
             jobs.retain(|j| j.0 != job.0);
