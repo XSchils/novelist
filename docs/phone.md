@@ -80,15 +80,20 @@ Tried on the phone with a throwaway app (Android 16, Compose 1.12.1):
 ```
 novelist/
   core/      shared Rust: chapters, library, marks, sync, messages, safe saving
-  src/       the Windows app, as now, on top of core
+  windows/   Novelist, on top of core
   server/    the Pi's program, on top of core
-  android/   the Kotlin app, and the bridge to core
+  android/   the phone app's screens, in Kotlin
+  bridge/    lets those screens use core; nothing to do with the network
   docs/
+  target/    build output, not in Git
 ```
 
+- Novelist and the server are both Rust, so they use `core` directly and need
+  no bridge. The link between them is `core/src/wire.rs` (the messages) and
+  `core/src/sync.rs` (the rules), `windows/src/sync.rs` (the background
+  thread) and `server/src/main.rs` (listening).
 - `core` knows nothing about Windows, Android or screens, and has no
-  dependencies. `chapter`, `document`, `library`, `save` and `backup` move
-  there from `src/`; none of them uses Windows code.
+  dependencies. The programs never use each other's code.
 - Screens read only from the local copy, never from the network. So being
   offline is the normal case, not an error. Google's guide for offline apps
   advises the same: write locally first, then pass it on.
@@ -218,9 +223,9 @@ one the caret is on.
 ## Build rules
 
 - **Tests are never in the source folders.** Each part has its own `tests/`
-  next to its source: `core/tests/`, `server/tests/`, `android/tests/`, and
-  the existing `tests/` for the Windows app. Android normally puts them under
-  `src/`, so its build is pointed at `android/tests/` instead.
+  next to its source: `core/tests/`, `windows/tests/` and so on. Android
+  normally puts them under `src/`, so its build is pointed at
+  `android/tests/` instead.
 - **Comments stay in the code and never reach a build.** The Rust and Kotlin
   compilers leave them out. Release builds also strip debug information.
 - **A build holds only what that program needs.** Each program lists its own

@@ -18,7 +18,7 @@ if ($Uninstall) {
     return
 }
 
-$built = Join-Path $PSScriptRoot 'target\release\novelist.exe'
+$built = Join-Path $PSScriptRoot '..\target\release\novelist.exe'
 if (-not (Test-Path $built)) { throw 'No release build: run cargo build --release first.' }
 New-Item -ItemType Directory -Force $dir | Out-Null
 # Fails while Novelist is running, which keeps the old exe intact.

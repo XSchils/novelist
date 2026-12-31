@@ -48,5 +48,5 @@ jobs:
           "novelist.exe is $size bytes"
           if ($size -gt 3MB) { throw "novelist.exe is over 3 MB" }
       - name: Keystroke and memory budget
-        run: cargo test --release --test budget -- --nocapture
+        run: cargo test --release -p novelist --test budget -- --nocapture
       - run: cargo deny check
