@@ -1,4 +1,4 @@
-use novelist::backup::{KEEP, daily};
+use novelist_core::backup::{KEEP, daily};
 use std::fs;
 use std::path::{Path, PathBuf};
 

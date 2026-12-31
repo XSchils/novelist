@@ -68,14 +68,14 @@ over, and its data was discarded.
   the page or the chapter list; F1 or Esc goes back to it as it was. With
   no menus or toolbar, nothing else in the app says what the keys are.
   Every other key (but Ctrl+1 to 4, below), click and scroll does nothing
-  meanwhile, so text that can't be seen can't change. The table in `src/keys.rs` is written by
+  meanwhile, so text that can't be seen can't change. The table in `windows/src/keys.rs` is written by
   hand, so a new shortcut needs a line there.
 - Ctrl+1 to 4 change the page's colour: cream (the default), manuscript
   (darker), newsprint (as dark, but hardly yellow) and white. A full
   screen of near-white is a lot of light, and glare gets in the way of
   goal 1. It works at once and silently, over the page, the chapter list
-  and the guide. Each page in `src/paper.rs` has its own ink, greys and
-  highlight, as one set fades on a darker page; `tests/paper.rs` checks
+  and the guide. Each page in `windows/src/paper.rs` has its own ink, greys
+  and highlight, as one set fades on a darker page; `windows/tests/paper.rs` checks
   their contrast. AltGr with a digit still types its character. There is
   no dark page, custom colour or switching by time of day.
 - Autosave and daily backups run silently.
@@ -217,7 +217,7 @@ needs a reason tied to goal 1.
 
 ## Icon and install
 
-- `assets/novelist.res` is `assets/novelist.ico` as a compiled resource.
+- In `windows/`, `assets/novelist.res` is `assets/novelist.ico` as a compiled resource.
   `build.rs` passes it to link.exe, which takes .res files directly. That
   needs no rc.exe (Windows SDK) and no build dependency such as
   `embed-resource`. A new icon needs a new .res, made once with rc.exe from
@@ -229,7 +229,7 @@ needs a reason tied to goal 1.
 
 ## Budgets
 
-CI enforces the exe size and runs a headless benchmark (`tests/budget.rs`,
+CI enforces the exe size and runs a headless benchmark (`windows/tests/budget.rs`,
 release build): 1,000 edits to a 10k-word chapter through the model,
 history and layout, each with a screenful laid out. It fails when an
 edit's p99 passes one frame or memory passes the limits below. Without
@@ -258,11 +258,23 @@ Measured for v1.0.0 (release build, full-screen window at 120 dpi, a
 
 ## Conventions
 
-- Tests go only in top-level `tests/`, never in `src/` (no inline
-  `#[cfg(test)]` modules). The code under test is exposed through
-  `src/lib.rs`, and `main.rs` stays thin.
+- **Folders:** one at the top per program or library, each with its own
+  `src/` and `tests/`. The Windows app is `windows/`. `core/` is what every
+  device shares: chapters, the library, backups and saving. The phone app and
+  its server (`docs/phone.md`) get `android/`, `bridge/` and `server/`.
+  - Everything may use `core`. It uses nothing else, has no dependencies and
+    knows nothing about Windows. The programs never use each other's code:
+    what two of them need goes in `core`.
+  - A new feature gets its own file, not a new top folder. The root holds
+    only what is about the whole project, so it has no program of its own.
+  - Build output goes in `target/`, which Git ignores.
+- Tests go only in a `tests/` folder next to `src/`, never in `src/` (no
+  inline `#[cfg(test)]` modules); CI checks it. The code under test is
+  exposed through `windows/src/lib.rs`, which re-exports `core`, and
+  `main.rs` stays thin.
 - Every change goes through a PR that passes CI: fmt, clippy
-  `-D warnings`, tests, release build, `cargo deny`, and the budgets.
+  `-D warnings`, tests (core's on Linux too), release build, unused
+  dependencies, `cargo deny`, and the budgets.
   A ruleset on `main` (no bypass, admins included) enforces this: it
   blocks direct pushes, force-pushes and deletion, and needs the `ci` check.
   CI also runs weekly so new RustSec advisories surface on an idle repo.

@@ -10,17 +10,37 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # The Pi and the phone run core on Linux.
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p novelist-core
+
+  # The one check `main` requires, so it fails with core's too.
   ci:
+    needs: core
+    if: always()
     runs-on: windows-latest
     steps:
+      - name: Core passed on Linux
+        run: if ("${{ needs.core.result }}" -ne "success") { throw "core failed" }
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
+          tool: cargo-deny,cargo-machete
+      - name: No tests in source folders
+        run: |
+          $found = git grep -nE '#\[(cfg\(test\)|test)\]' -- '*src/*'
+          if ($found) { $found; throw "tests go in tests/, not in src/" }
+          exit 0
+      - name: No unused libraries
+        run: cargo machete
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
       - run: cargo build --release
       - name: Exe size budget (3 MB)
         run: |
@@ -28,5 +48,5 @@ jobs:
           "novelist.exe is $size bytes"
           if ($size -gt 3MB) { throw "novelist.exe is over 3 MB" }
       - name: Keystroke and memory budget
-        run: cargo test --release --test budget -- --nocapture
+        run: cargo test --release -p novelist --test budget -- --nocapture
       - run: cargo deny check

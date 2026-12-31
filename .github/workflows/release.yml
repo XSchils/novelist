@@ -22,7 +22,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = "${{ github.ref_name }}".TrimStart('v')
-          if ((Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value -ne $v) { throw "Cargo.toml version is not $v" }
+          if ((Select-String -Path windows/Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value -ne $v) { throw "windows/Cargo.toml version is not $v" }
           $section = (Get-Content CHANGELOG.md -Raw) -split '(?m)^## ' | Where-Object { $_.StartsWith("[$v]") }
           if (!$section) { throw "CHANGELOG.md has no [$v] section" }
           (($section -split "`n", 2)[1] -replace '(?m)^\[.+\]: http\S+\s*$').Trim() | Set-Content notes.md

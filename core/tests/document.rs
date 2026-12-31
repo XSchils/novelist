@@ -1,4 +1,4 @@
-use novelist::document::{Document, Kind, Paragraph, Pos, Style, cf_html, clean_paste};
+use novelist_core::document::{Document, Kind, Paragraph, Pos, Style, cf_html, clean_paste};
 
 const B: Style = Style { bold: true, italic: false };
 const I: Style = Style { bold: false, italic: true };

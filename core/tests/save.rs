@@ -1,4 +1,4 @@
-use novelist::save::{Saver, write_atomic};
+use novelist_core::save::{Saver, write_atomic};
 
 fn dir(name: &str) -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("novelist-save-{name}-{}", std::process::id()));
