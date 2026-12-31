@@ -29,7 +29,7 @@ leaves the library in `%APPDATA%\Novelist` alone.
 ## Test
 
 ```
-cargo test
+cargo test --workspace
 ```
 
 Tests live in `tests/` only, never in `src/`.

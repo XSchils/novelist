@@ -20,5 +20,7 @@ any work: it holds the decisions and the reasons for them.
 - Commit as `projects@xanderschils.com` (check `git config user.email`).
   Commit messages are one sentence, with no Claude attribution anywhere.
 - Work on a branch and open a PR against `main`. CI must pass before merge.
-- Tests go in `tests/` only, never in `src/`.
+- Tests go in a `tests/` folder next to `src/`, never in `src/`.
+- Code the phone or the server needs too goes in `core/`, which has no
+  dependencies. Read `docs/phone.md` for either of them.
 - Add a CHANGELOG.md entry for every user-facing change.

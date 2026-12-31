@@ -1,0 +1,9 @@
+[package]
+name = "novelist-core"
+version = "0.0.0"
+edition = "2024"
+description = "Novelist's chapters and library, shared by every device."
+publish = false
+
+[lints]
+workspace = true

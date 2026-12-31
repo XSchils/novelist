@@ -258,11 +258,16 @@ Measured for v1.0.0 (release build, full-screen window at 120 dpi, a
 
 ## Conventions
 
-- Tests go only in top-level `tests/`, never in `src/` (no inline
-  `#[cfg(test)]` modules). The code under test is exposed through
-  `src/lib.rs`, and `main.rs` stays thin.
+- `core/` is the crate every device shares: chapters, the library, backups
+  and saving. It has no dependencies and knows nothing about Windows, so the
+  phone app and its server (`docs/phone.md`) run the same code. `src/lib.rs`
+  re-exports it.
+- Tests go only in a `tests/` folder next to `src/`, never in `src/` (no
+  inline `#[cfg(test)]` modules); CI checks it. The code under test is
+  exposed through `src/lib.rs`, and `main.rs` stays thin.
 - Every change goes through a PR that passes CI: fmt, clippy
-  `-D warnings`, tests, release build, `cargo deny`, and the budgets.
+  `-D warnings`, tests (core's on Linux too), release build, unused
+  dependencies, `cargo deny`, and the budgets.
   A ruleset on `main` (no bypass, admins included) enforces this: it
   blocks direct pushes, force-pushes and deletion, and needs the `ci` check.
   CI also runs weekly so new RustSec advisories surface on an idle repo.

@@ -1,4 +1,4 @@
-use novelist::library::{Ask, Picker};
+use novelist_core::library::{Ask, Picker};
 use std::fs;
 use std::path::PathBuf;
 
@@ -109,7 +109,7 @@ fn new_book_shows_it_empty() {
     p.name = "Bloom".into();
     assert!(p.answer().is_err());
     let fresh = lib.join("fresh");
-    assert_eq!(novelist::library::new_book(&fresh, "A").unwrap(), fresh.join("A"));
+    assert_eq!(novelist_core::library::new_book(&fresh, "A").unwrap(), fresh.join("A"));
 }
 
 #[test]

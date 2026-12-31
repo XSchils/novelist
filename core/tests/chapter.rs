@@ -1,5 +1,5 @@
-use novelist::chapter::{from_markdown, parse_path, to_markdown};
-use novelist::document::{Document, Paragraph, Style};
+use novelist_core::chapter::{from_markdown, parse_path, to_markdown};
+use novelist_core::document::{Document, Paragraph, Style};
 
 const P: Style = Style { bold: false, italic: false };
 const B: Style = Style { bold: true, italic: false };
